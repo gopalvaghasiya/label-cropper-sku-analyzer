@@ -15,18 +15,25 @@ const tabBtnHome = document.getElementById('tabBtnHome');
 const tabBtnAmazon = document.getElementById('tabBtnAmazon');
 const tabBtnMeesho = document.getElementById('tabBtnMeesho');
 const tabBtnFlipkart = document.getElementById('tabBtnFlipkart');
+const tabBtnBarcode = document.getElementById('tabBtnBarcode');
 
 const homePortal = document.getElementById('homePortal');
 const amazonPortal = document.getElementById('amazonPortal');
 const meeshoPortal = document.getElementById('meeshoPortal');
 const flipkartPortal = document.getElementById('flipkartPortal');
+const barcodePortal = document.getElementById('barcodePortal');
 
 function setActiveTab(tabName, updateHash = true) {
-    [tabBtnHome, tabBtnAmazon, tabBtnMeesho, tabBtnFlipkart].forEach(btn => btn && btn.classList.remove('active'));
-    [homePortal, amazonPortal, meeshoPortal, flipkartPortal].forEach(portal => portal && portal.classList.remove('active'));
-    document.body.classList.remove('meesho-active', 'flipkart-active');
+    [tabBtnHome, tabBtnAmazon, tabBtnMeesho, tabBtnFlipkart, tabBtnBarcode].forEach(btn => btn && btn.classList.remove('active'));
+    [homePortal, amazonPortal, meeshoPortal, flipkartPortal, barcodePortal].forEach(portal => portal && portal.classList.remove('active'));
+    document.body.classList.remove('meesho-active', 'flipkart-active', 'barcode-active');
 
-    if (tabName === 'meesho') {
+    if (tabName === 'barcode') {
+        if (tabBtnBarcode) tabBtnBarcode.classList.add('active');
+        if (barcodePortal) barcodePortal.classList.add('active');
+        document.body.classList.add('barcode-active');
+        if (updateHash) window.location.hash = 'barcode';
+    } else if (tabName === 'meesho') {
         if (tabBtnMeesho) tabBtnMeesho.classList.add('active');
         if (meeshoPortal) meeshoPortal.classList.add('active');
         document.body.classList.add('meesho-active');
@@ -52,6 +59,7 @@ if (tabBtnHome) tabBtnHome.addEventListener('click', () => setActiveTab('home'))
 if (tabBtnAmazon) tabBtnAmazon.addEventListener('click', () => setActiveTab('amazon'));
 if (tabBtnMeesho) tabBtnMeesho.addEventListener('click', () => setActiveTab('meesho'));
 if (tabBtnFlipkart) tabBtnFlipkart.addEventListener('click', () => setActiveTab('flipkart'));
+if (tabBtnBarcode) tabBtnBarcode.addEventListener('click', () => setActiveTab('barcode'));
 
 // Quick Launch Button Handlers from Home Hub
 document.addEventListener('click', (e) => {
@@ -95,7 +103,9 @@ document.addEventListener('click', (e) => {
 // Initial Tab Routing based on URL hash
 window.addEventListener('DOMContentLoaded', () => {
     const hash = window.location.hash.toLowerCase().replace('#', '');
-    if (hash === 'meesho') {
+    if (hash === 'barcode') {
+        setActiveTab('barcode', false);
+    } else if (hash === 'meesho') {
         setActiveTab('meesho', false);
     } else if (hash === 'flipkart') {
         setActiveTab('flipkart', false);
@@ -108,7 +118,9 @@ window.addEventListener('DOMContentLoaded', () => {
 
 window.addEventListener('hashchange', () => {
     const hash = window.location.hash.toLowerCase().replace('#', '');
-    if (hash === 'meesho') {
+    if (hash === 'barcode') {
+        setActiveTab('barcode', false);
+    } else if (hash === 'meesho') {
         setActiveTab('meesho', false);
     } else if (hash === 'flipkart') {
         setActiveTab('flipkart', false);
@@ -1597,7 +1609,979 @@ if (termsBtn && termsModal && closeTermsModal) {
     });
 }
 
-// Initialize all three portals
+
+// =========================================================================
+// PRODUCT BARCODE STICKER PORTAL MODULE (MULTI-PDF MERGE & THERMAL CROPPER)
+// =========================================================================
+const BarcodePortal = (() => {
+    // State
+    let uploadedFiles = []; // Array of { id, file, name, size, bytes, numPages }
+    let mergedThermalPdfBytes = null;
+    let extractedStickers = []; // Array of { fileId, fileName, pageIndex, cropBox, srcPageW, srcPageH, barcode, title, condition }
+    let skuData = {}; // barcode -> { barcode, title, condition, qty, files: Set }
+    let isProcessing = false;
+
+    // Standard Points Conversion: 1 mm = 72 / 25.4 pt = 2.83464567 pt
+    const MM_TO_PT = 72 / 25.4;
+
+    const THERMAL_PRESETS = {
+        '50x25': { widthMm: 50, heightMm: 25, widthPt: 50 * MM_TO_PT, heightPt: 25 * MM_TO_PT, label: '50×25 mm (2″×1″)' },
+        '50x30': { widthMm: 50, heightMm: 30, widthPt: 50 * MM_TO_PT, heightPt: 30 * MM_TO_PT, label: '50×30 mm' },
+        '50x38': { widthMm: 50, heightMm: 38, widthPt: 50 * MM_TO_PT, heightPt: 38 * MM_TO_PT, label: '50×38 mm (2″×1.5″)' },
+        '57x32': { widthMm: 57, heightMm: 32, widthPt: 57 * MM_TO_PT, heightPt: 32 * MM_TO_PT, label: '57×32 mm (2.25″×1.25″)' },
+        '40x20': { widthMm: 40, heightMm: 20, widthPt: 40 * MM_TO_PT, heightPt: 20 * MM_TO_PT, label: '40×20 mm' },
+        '75x50': { widthMm: 75, heightMm: 50, widthPt: 75 * MM_TO_PT, heightPt: 50 * MM_TO_PT, label: '75×50 mm (3″×2″)' },
+        '100x150': { widthMm: 100, heightMm: 150, widthPt: 100 * MM_TO_PT, heightPt: 150 * MM_TO_PT, label: '100×150 mm (4″×6″)' }
+    };
+
+    const GRID_PRESETS = {
+        '30': { cols: 3, rows: 10, label: '30-up (3×10)' },
+        '27': { cols: 3, rows: 9, label: '27-up (3×9)' },
+        '24': { cols: 3, rows: 8, label: '24-up (3×8)' },
+        '21': { cols: 3, rows: 7, label: '21-up (3×7)' },
+        '40': { cols: 4, rows: 10, label: '40-up (4×10)' },
+        '44': { cols: 4, rows: 11, label: '44-up (4×11)' },
+        'single': { cols: 1, rows: 1, label: '1 Label / Page' },
+        'auto': { label: 'Auto-Detect' },
+        'custom_grid': { label: 'Custom Grid' }
+    };
+
+    // DOM Elements
+    const dropZone = document.getElementById('barcodeDropZone');
+    const fileInput = document.getElementById('barcodeFileInput');
+    const filesQueueWrap = document.getElementById('barcodeFilesQueueWrap');
+    const filesCountSpan = document.getElementById('barcodeFilesCount');
+    const filesListContainer = document.getElementById('barcodeFilesList');
+    const addMoreBtn = document.getElementById('barcodeAddMoreBtn');
+    const clearFilesBtn = document.getElementById('barcodeClearFilesBtn');
+
+    const statusBadge = document.getElementById('barcodeStatusBadge');
+    const statusText = document.getElementById('barcodeStatusText');
+
+    const thermalSizeSelect = document.getElementById('barcodeThermalSizeSelect');
+    const thermalSizeBadge = document.getElementById('barcodeThermalSizeBadge');
+    const customSizeRow = document.getElementById('barcodeCustomSizeRow');
+    const customWidthInput = document.getElementById('barcodeCustomWidth');
+    const customHeightInput = document.getElementById('barcodeCustomHeight');
+
+    const gridPresetSelect = document.getElementById('barcodeGridPresetSelect');
+    const gridBadge = document.getElementById('barcodeGridBadge');
+    const customGridRow = document.getElementById('barcodeCustomGridRow');
+    const customColsInput = document.getElementById('barcodeCustomCols');
+    const customRowsInput = document.getElementById('barcodeCustomRows');
+
+    const orientationSelect = document.getElementById('barcodeOrientationSelect');
+    const excludeEmptyCheck = document.getElementById('barcodeExcludeEmptyCheck');
+    const paddingSlider = document.getElementById('barcodePaddingSlider');
+    const paddingVal = document.getElementById('barcodePaddingVal');
+
+    const downloadBtn = document.getElementById('barcodeDownloadBtn');
+    const printBtn = document.getElementById('barcodePrintBtn');
+    const resetBtn = document.getElementById('barcodeResetBtn');
+
+    const searchBar = document.getElementById('barcodeSearchBar');
+    const reportTableBody = document.getElementById('barcodeReportTableBody');
+    const summaryMeta = document.getElementById('barcodeSummaryMeta');
+    const exportCsvBtn = document.getElementById('barcodeExportCsvBtn');
+
+    const previewGrid = document.getElementById('barcodePreviewGrid');
+    const previewCountBadge = document.getElementById('barcodePreviewCountBadge');
+
+    function init() {
+        if (!dropZone) return;
+
+        // Drag & Drop
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('dragover');
+        });
+
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('dragover');
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('dragover');
+            if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                handleIncomingFiles(e.dataTransfer.files);
+            }
+        });
+
+        dropZone.addEventListener('click', () => {
+            fileInput.click();
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files.length > 0) {
+                handleIncomingFiles(e.target.files);
+                fileInput.value = ''; // Reset so same files can be re-selected if needed
+            }
+        });
+
+        if (addMoreBtn) {
+            addMoreBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                fileInput.click();
+            });
+        }
+
+        if (clearFilesBtn) {
+            clearFilesBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                reset();
+            });
+        }
+
+        // Settings change handlers
+        thermalSizeSelect.addEventListener('change', () => {
+            const isCustom = thermalSizeSelect.value === 'custom';
+            customSizeRow.style.display = isCustom ? 'flex' : 'none';
+            updateBadges();
+            if (uploadedFiles.length > 0) processAllFiles();
+        });
+
+        customWidthInput.addEventListener('input', debounceProcess);
+        customHeightInput.addEventListener('input', debounceProcess);
+
+        gridPresetSelect.addEventListener('change', () => {
+            const isCustom = gridPresetSelect.value === 'custom_grid';
+            customGridRow.style.display = isCustom ? 'flex' : 'none';
+            updateBadges();
+            if (uploadedFiles.length > 0) processAllFiles();
+        });
+
+        customColsInput.addEventListener('input', debounceProcess);
+        customRowsInput.addEventListener('input', debounceProcess);
+
+        orientationSelect.addEventListener('change', () => {
+            if (uploadedFiles.length > 0) processAllFiles();
+        });
+
+        excludeEmptyCheck.addEventListener('change', () => {
+            if (uploadedFiles.length > 0) processAllFiles();
+        });
+
+        paddingSlider.addEventListener('input', () => {
+            if (paddingVal) paddingVal.textContent = parseFloat(paddingSlider.value).toFixed(1) + ' mm';
+        });
+
+        paddingSlider.addEventListener('change', () => {
+            if (uploadedFiles.length > 0) processAllFiles();
+        });
+
+        // Search Bar
+        searchBar.addEventListener('input', () => {
+            renderTable(skuData, searchBar.value.trim());
+        });
+
+        // Export CSV
+        if (exportCsvBtn) {
+            exportCsvBtn.addEventListener('click', exportSummaryCsv);
+        }
+
+        // Download Action
+        downloadBtn.addEventListener('click', () => {
+            if (!mergedThermalPdfBytes) return;
+            const targetDims = getTargetThermalDimensions();
+            const total = extractedStickers.length;
+            const blob = new Blob([mergedThermalPdfBytes], { type: 'application/pdf' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Thermal_Barcode_Stickers_${total}_Labels_${targetDims.label.replace(/[^a-zA-Z0-9]/g, '_')}.pdf`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        });
+
+        // Print Action
+        printBtn.addEventListener('click', () => {
+            if (!mergedThermalPdfBytes) return;
+            printPDFBytes(mergedThermalPdfBytes);
+        });
+
+        // Reset
+        resetBtn.addEventListener('click', reset);
+    }
+
+    let debounceTimer = null;
+    function debounceProcess() {
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => {
+            if (uploadedFiles.length > 0) processAllFiles();
+        }, 500);
+    }
+
+    function updateBadges() {
+        const targetDims = getTargetThermalDimensions();
+        if (thermalSizeBadge) thermalSizeBadge.textContent = targetDims.label;
+
+        const gridVal = gridPresetSelect.value;
+        if (gridBadge) {
+            if (gridVal === 'custom_grid') {
+                const c = customColsInput.value || 3;
+                const r = customRowsInput.value || 10;
+                gridBadge.textContent = `Custom (${c}×${r})`;
+            } else if (GRID_PRESETS[gridVal]) {
+                gridBadge.textContent = GRID_PRESETS[gridVal].label;
+            }
+        }
+    }
+
+    function getTargetThermalDimensions() {
+        const selected = thermalSizeSelect.value;
+        if (selected === 'custom') {
+            const wMm = Math.max(10, parseFloat(customWidthInput.value) || 50);
+            const hMm = Math.max(10, parseFloat(customHeightInput.value) || 25);
+            return {
+                widthMm: wMm,
+                heightMm: hMm,
+                widthPt: wMm * MM_TO_PT,
+                heightPt: hMm * MM_TO_PT,
+                label: `${wMm}×${hMm} mm`
+            };
+        }
+        return THERMAL_PRESETS[selected] || THERMAL_PRESETS['50x25'];
+    }
+
+    function formatFileSize(bytes) {
+        if (!bytes || bytes === 0) return '0 KB';
+        const k = 1024;
+        const dm = 1;
+        const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+        const i = Math.floor(Math.log(bytes) / Math.log(k));
+        return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
+    }
+
+    async function handleIncomingFiles(fileList) {
+        const newFiles = Array.from(fileList).filter(f => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
+        if (newFiles.length === 0) {
+            showError('Please upload valid PDF files.');
+            return;
+        }
+
+        showLoading(`Loading ${newFiles.length} PDF file${newFiles.length > 1 ? 's' : ''}...`);
+
+        for (const file of newFiles) {
+            try {
+                const arrayBuffer = await file.arrayBuffer();
+                const bytes = new Uint8Array(arrayBuffer);
+                const pdf = await pdfjsLib.getDocument({ data: bytes.slice(0) }).promise;
+                
+                uploadedFiles.push({
+                    id: 'file_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
+                    file,
+                    name: file.name,
+                    size: file.size,
+                    bytes,
+                    numPages: pdf.numPages
+                });
+            } catch (err) {
+                console.error('Error loading PDF file:', file.name, err);
+                showError(`Failed to read "${file.name}": ${err.message}`);
+                return;
+            }
+        }
+
+        renderFilesQueue();
+        await processAllFiles();
+    }
+
+    function renderFilesQueue() {
+        if (uploadedFiles.length === 0) {
+            filesQueueWrap.style.display = 'none';
+            filesListContainer.innerHTML = '';
+            filesCountSpan.textContent = '0';
+            return;
+        }
+
+        filesQueueWrap.style.display = 'flex';
+        filesCountSpan.textContent = uploadedFiles.length.toString();
+        filesListContainer.innerHTML = '';
+
+        uploadedFiles.forEach((fileObj, idx) => {
+            const item = document.createElement('div');
+            item.className = 'file-queue-item';
+            item.innerHTML = `
+                <div class="file-info-group">
+                    <span class="file-name" title="${fileObj.name}">${idx + 1}. ${fileObj.name}</span>
+                    <div class="file-meta">
+                        <span>${formatFileSize(fileObj.size)}</span> &bull; 
+                        <span>${fileObj.numPages} Page${fileObj.numPages !== 1 ? 's' : ''}</span>
+                    </div>
+                </div>
+                <button type="button" class="btn-remove-file" data-file-id="${fileObj.id}" title="Remove this file">&times;</button>
+            `;
+
+            item.querySelector('.btn-remove-file').addEventListener('click', (e) => {
+                e.stopPropagation();
+                removeFile(fileObj.id);
+            });
+
+            filesListContainer.appendChild(item);
+        });
+    }
+
+    async function removeFile(fileId) {
+        uploadedFiles = uploadedFiles.filter(f => f.id !== fileId);
+        renderFilesQueue();
+        if (uploadedFiles.length === 0) {
+            reset();
+        } else {
+            await processAllFiles();
+        }
+    }
+
+    // Grid Cell Calculator
+    function computeGridCells(pageW, pageH, textItems, presetKey, customCols, customRows) {
+        if (presetKey === 'single') {
+            return [{ col: 0, row: 0, left: 0, bottom: 0, right: pageW, top: pageH, width: pageW, height: pageH }];
+        }
+
+        let cols = 3;
+        let rows = 10;
+
+        if (presetKey === 'custom_grid') {
+            cols = Math.max(1, parseInt(customCols, 10) || 3);
+            rows = Math.max(1, parseInt(customRows, 10) || 10);
+        } else if (presetKey === 'auto') {
+            const autoDetected = autoDetectGrid(pageW, pageH, textItems);
+            cols = autoDetected.cols;
+            rows = autoDetected.rows;
+        } else if (GRID_PRESETS[presetKey]) {
+            cols = GRID_PRESETS[presetKey].cols;
+            rows = GRID_PRESETS[presetKey].rows;
+        }
+
+        // Layout Margins based on Standard E-Commerce Templates
+        let marginLeft, marginRight, marginTop, marginBottom, colGap, rowGap;
+
+        if (cols === 3 && rows === 10) {
+            // Amazon 30-up on US Letter or A4
+            if (Math.abs(pageW - 612) < 25) { // US Letter (612 x 792 pt)
+                marginLeft = 13.5;
+                marginRight = 13.5;
+                colGap = 9;
+                marginTop = 36;
+                marginBottom = 36;
+                rowGap = 0;
+            } else { // A4 (595.28 x 841.89 pt)
+                marginLeft = 14.5;
+                marginRight = 14.5;
+                colGap = 8.5;
+                marginTop = 36;
+                marginBottom = 36;
+                rowGap = 0;
+            }
+        } else if (cols === 3 && rows === 9) { // 27-up
+            marginLeft = 18;
+            marginRight = 18;
+            colGap = 7;
+            marginTop = 40;
+            marginBottom = 40;
+            rowGap = 0;
+        } else if (cols === 3 && rows === 8) { // 24-up
+            marginLeft = 18;
+            marginRight = 18;
+            colGap = 7;
+            marginTop = 36;
+            marginBottom = 36;
+            rowGap = 0;
+        } else if (cols === 3 && rows === 7) { // 21-up
+            marginLeft = 18;
+            marginRight = 18;
+            colGap = 7;
+            marginTop = 40;
+            marginBottom = 40;
+            rowGap = 0;
+        } else if (cols === 4) { // 40-up / 44-up
+            marginLeft = 16;
+            marginRight = 16;
+            colGap = 6;
+            marginTop = 34;
+            marginBottom = 34;
+            rowGap = 0;
+        } else {
+            // Proportional layout
+            marginLeft = pageW * 0.025;
+            marginRight = pageW * 0.025;
+            colGap = cols > 1 ? pageW * 0.015 : 0;
+            marginTop = pageH * 0.045;
+            marginBottom = pageH * 0.045;
+            rowGap = 0;
+        }
+
+        const colWidth = (pageW - marginLeft - marginRight - ((cols - 1) * colGap)) / cols;
+        const rowHeight = (pageH - marginTop - marginBottom - ((rows - 1) * rowGap)) / rows;
+
+        const cells = [];
+        for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+                const left = marginLeft + c * (colWidth + colGap);
+                const right = left + colWidth;
+                const top = pageH - marginTop - r * (rowHeight + rowGap);
+                const bottom = top - rowHeight;
+
+                cells.push({ col: c, row: r, left, right, bottom, top, width: colWidth, height: rowHeight });
+            }
+        }
+        return cells;
+    }
+
+    function autoDetectGrid(pageW, pageH, textItems) {
+        if (!textItems || textItems.length === 0) {
+            return { cols: 3, rows: 10 };
+        }
+
+        // Gather X coordinates of text tokens with length > 2
+        const validItems = textItems.filter(it => it.str.trim().length > 2);
+        if (validItems.length === 0) return { cols: 3, rows: 10 };
+
+        // Cluster X positions
+        const xPositions = validItems.map(it => it.transform[4]).sort((a, b) => a - b);
+        const xClusters = [];
+        const xTol = 40; // pt tolerance
+
+        xPositions.forEach(x => {
+            let cl = xClusters.find(c => Math.abs(c.mean - x) < xTol);
+            if (cl) {
+                cl.count++;
+                cl.mean = (cl.mean * (cl.count - 1) + x) / cl.count;
+            } else {
+                xClusters.push({ mean: x, count: 1 });
+            }
+        });
+
+        const sigClusters = xClusters.filter(c => c.count >= 2);
+        let cols = 3;
+        if (sigClusters.length >= 4) cols = 4;
+        else if (sigClusters.length === 2) cols = 2;
+        else if (sigClusters.length === 1 && sigClusters[0].mean > pageW * 0.4) cols = 1;
+        else cols = 3;
+
+        // Estimate rows by vertical interval
+        let rows = 10;
+        const col0Items = validItems.filter(it => it.transform[4] < pageW * (1 / cols)).sort((a, b) => b.transform[5] - a.transform[5]);
+        if (col0Items.length >= 2) {
+            const yDiffs = [];
+            for (let i = 0; i < col0Items.length - 1; i++) {
+                const diff = col0Items[i].transform[5] - col0Items[i + 1].transform[5];
+                if (diff > 40 && diff < 140) yDiffs.push(diff);
+            }
+            if (yDiffs.length > 0) {
+                const avgDiff = yDiffs.reduce((a, b) => a + b, 0) / yDiffs.length;
+                if (avgDiff > 100) rows = 7;
+                else if (avgDiff > 90) rows = 8;
+                else if (avgDiff > 80) rows = 9;
+                else if (avgDiff > 65) rows = 10;
+                else rows = 11;
+            }
+        }
+
+        return { cols, rows };
+    }
+
+    // Extract Barcode / FNSKU, Product Title, and Condition from cell text items
+    function extractBarcodeMetadata(cellItems) {
+        if (!cellItems || cellItems.length === 0) {
+            return { barcode: 'ITEM', title: 'Product Barcode Sticker', condition: 'New' };
+        }
+
+        // Sort items: top-to-bottom (Y descending), left-to-right (X ascending)
+        const sorted = [...cellItems].sort((a, b) => {
+            const ya = a.transform[5];
+            const yb = b.transform[5];
+            if (Math.abs(ya - yb) > 4) return yb - ya;
+            return a.transform[4] - b.transform[4];
+        });
+
+        // Group into lines
+        const lines = [];
+        sorted.forEach(it => {
+            const text = it.str.trim();
+            if (!text) return;
+            const y = it.transform[5];
+            let line = lines.find(l => Math.abs(l.y - y) <= 4);
+            if (line) {
+                line.items.push(it);
+            } else {
+                lines.push({ y, items: [it] });
+            }
+        });
+
+        const lineStrings = lines.map(l => {
+            l.items.sort((a, b) => a.transform[4] - b.transform[4]);
+            return l.items.map(it => it.str.trim()).join(' ');
+        }).filter(Boolean);
+
+        const fullCellText = lineStrings.join(' ');
+
+        let barcode = '';
+        let title = '';
+        let condition = 'New';
+
+        // 1. Amazon FNSKU X00... or ASIN B0...
+        const fnskuMatch = fullCellText.match(/\b(X[0-9A-Z]{9,10})\b/i) || fullCellText.match(/\b(B[0-9A-Z]{9})\b/i);
+        if (fnskuMatch) {
+            barcode = fnskuMatch[1].toUpperCase();
+        } else {
+            // Check for 8-14 alphanumeric code or 10-14 digit UPC/EAN
+            const codeMatch = fullCellText.match(/\b([A-Z0-9]{8,14})\b/);
+            if (codeMatch && !/^(new|used|item|sku|unit|pack|size)$/i.test(codeMatch[1])) {
+                barcode = codeMatch[1];
+            } else {
+                barcode = lineStrings[0] ? lineStrings[0].split(' ')[0] : 'STICKER';
+            }
+        }
+
+        // 2. Condition
+        const condMatch = fullCellText.match(/\b(New|Used|Refurbished|Collectible)\b/i);
+        if (condMatch) {
+            condition = condMatch[1];
+        }
+
+        // 3. Product Description / Title
+        const titleCandidates = lineStrings.filter(l => {
+            const clean = l.trim();
+            if (clean === barcode) return false;
+            if (/^(new|used|refurbished|condition:.*)$/i.test(clean)) return false;
+            if (clean.length < 3) return false;
+            return true;
+        });
+
+        if (titleCandidates.length > 0) {
+            title = titleCandidates.join(' ');
+        } else {
+            title = barcode;
+        }
+
+        return { barcode, title, condition };
+    }
+
+    // Main Process Function: Merges all uploaded PDFs and crops into Thermal Pages
+    async function processAllFiles() {
+        if (uploadedFiles.length === 0) return;
+        if (isProcessing) return;
+        isProcessing = true;
+
+        showLoading('Processing & cropping barcode stickers...');
+        updateBadges();
+
+        try {
+            const targetDims = getTargetThermalDimensions();
+            const gridPresetKey = gridPresetSelect.value;
+            const customCols = customColsInput.value;
+            const customRows = customRowsInput.value;
+            const shouldExcludeEmpty = excludeEmptyCheck.checked;
+            const orientationDeg = parseInt(orientationSelect.value, 10) || 0;
+            const innerMarginPt = (parseFloat(paddingSlider.value) || 1.5) * MM_TO_PT;
+
+            extractedStickers = [];
+            skuData = {};
+
+            const mergedDoc = await PDFLib.PDFDocument.create();
+
+            // Process each file in the queue
+            for (let fIdx = 0; fIdx < uploadedFiles.length; fIdx++) {
+                const fileObj = uploadedFiles[fIdx];
+                showLoading(`Scanning file ${fIdx + 1} of ${uploadedFiles.length}: "${fileObj.name}"...`);
+
+                const pdfjsDoc = await pdfjsLib.getDocument({ data: fileObj.bytes.slice(0) }).promise;
+                const pdfLibDoc = await PDFLib.PDFDocument.load(fileObj.bytes.slice(0));
+
+                for (let p = 1; p <= pdfjsDoc.numPages; p++) {
+                    const page = await pdfjsDoc.getPage(p);
+                    const view = page.getViewport({ scale: 1.0 });
+                    const textContent = await page.getTextContent();
+
+                    const cells = computeGridCells(view.width, view.height, textContent.items, gridPresetKey, customCols, customRows);
+
+                    for (const cell of cells) {
+                        // Find text items within this cell
+                        const cellItems = textContent.items.filter(it => {
+                            const str = it.str.trim();
+                            if (!str) return false;
+                            const x = it.transform[4];
+                            const y = it.transform[5];
+                            const w = it.width || 0;
+                            const h = it.height || 10;
+                            const cx = x + (w / 2);
+                            const cy = y + (h / 2);
+                            return cx >= (cell.left - 4) && cx <= (cell.right + 4) &&
+                                   cy >= (cell.bottom - 4) && cy <= (cell.top + 4);
+                        });
+
+                        const hasContent = cellItems.length > 0;
+                        if (!hasContent && shouldExcludeEmpty) {
+                            // SKIP EMPTY SLOT!
+                            continue;
+                        }
+
+                        // Extract barcode metadata
+                        const meta = extractBarcodeMetadata(cellItems);
+
+                        // Define Crop Box on source page
+                        const cropBox = {
+                            left: Math.max(0, cell.left),
+                            bottom: Math.max(0, cell.bottom),
+                            right: Math.min(view.width, cell.right),
+                            top: Math.min(view.height, cell.top)
+                        };
+
+                        extractedStickers.push({
+                            fileId: fileObj.id,
+                            fileName: fileObj.name,
+                            pageIndex: p - 1,
+                            cropBox,
+                            srcPageW: view.width,
+                            srcPageH: view.height,
+                            ...meta
+                        });
+
+                        // Embed this sticker cell into master thermal PDF
+                        const srcPage = pdfLibDoc.getPage(p - 1);
+                        const cropW = Math.max(10, cropBox.right - cropBox.left);
+                        const cropH = Math.max(10, cropBox.top - cropBox.bottom);
+
+                        const embeddedPage = await mergedDoc.embedPage(srcPage, {
+                            left: cropBox.left,
+                            bottom: cropBox.bottom,
+                            right: cropBox.right,
+                            top: cropBox.top
+                        });
+
+                        const newPage = mergedDoc.addPage([targetDims.widthPt, targetDims.heightPt]);
+
+                        const availW = Math.max(10, targetDims.widthPt - (innerMarginPt * 2));
+                        const availH = Math.max(10, targetDims.heightPt - (innerMarginPt * 2));
+
+                        const scale = Math.min(availW / cropW, availH / cropH);
+                        const drawW = cropW * scale;
+                        const drawH = cropH * scale;
+
+                        const drawX = innerMarginPt + (availW - drawW) / 2;
+                        const drawY = innerMarginPt + (availH - drawH) / 2;
+
+                        if (orientationDeg !== 0) {
+                            newPage.setRotation(PDFLib.degrees(orientationDeg));
+                        }
+
+                        newPage.drawPage(embeddedPage, {
+                            x: drawX,
+                            y: drawY,
+                            width: drawW,
+                            height: drawH
+                        });
+
+                        // Aggregate SKU summary
+                        const barcodeKey = meta.barcode;
+                        if (!skuData[barcodeKey]) {
+                            skuData[barcodeKey] = {
+                                barcode: barcodeKey,
+                                title: meta.title,
+                                condition: meta.condition,
+                                qty: 0,
+                                files: new Set()
+                            };
+                        }
+                        skuData[barcodeKey].qty += 1;
+                        skuData[barcodeKey].files.add(fileObj.name);
+                    }
+                }
+            }
+
+            if (extractedStickers.length === 0) {
+                showError('No barcode stickers detected. If your sheet has unusual margins, select "Custom Grid" or uncheck "Auto-Skip Empty Slots".');
+                isProcessing = false;
+                return;
+            }
+
+            showLoading(`Generating ${extractedStickers.length} thermal sticker pages...`);
+            mergedThermalPdfBytes = await mergedDoc.save();
+
+            // Render SKU Summary Table
+            renderTable(skuData, searchBar.value.trim());
+
+            // Render Visual Canvas Previews
+            showLoading(`Rendering sticker previews (${extractedStickers.length} labels)...`);
+            await renderPreviews(mergedThermalPdfBytes.slice(0));
+
+            // Enable Controls
+            downloadBtn.disabled = false;
+            printBtn.disabled = false;
+            resetBtn.disabled = false;
+            searchBar.disabled = false;
+            if (exportCsvBtn) exportCsvBtn.style.display = 'inline-flex';
+
+            const totalStickers = extractedStickers.length;
+            const uniqueSkus = Object.keys(skuData).length;
+            showSuccess(`Successfully processed ${totalStickers} thermal barcode sticker${totalStickers !== 1 ? 's' : ''} (${uniqueSkus} unique SKU${uniqueSkus !== 1 ? 's' : ''}) across ${uploadedFiles.length} file${uploadedFiles.length !== 1 ? 's' : ''}!`);
+
+        } catch (err) {
+            console.error('Error processing barcode PDFs:', err);
+            showError('Processing Error: ' + err.message);
+        } finally {
+            isProcessing = false;
+        }
+    }
+
+    // Render SKU Summary Table
+    function renderTable(dataMap, filterText = '') {
+        reportTableBody.innerHTML = '';
+        const search = (filterText || '').toLowerCase().trim();
+
+        const entries = Object.values(dataMap).filter(item => {
+            if (!search) return true;
+            return item.barcode.toLowerCase().includes(search) || 
+                   item.title.toLowerCase().includes(search) ||
+                   item.condition.toLowerCase().includes(search);
+        });
+
+        if (entries.length === 0) {
+            reportTableBody.innerHTML = `
+                <tr>
+                    <td colspan="4">
+                        <div class="empty-state">
+                            <div class="empty-state-icon">${search ? '🔍' : '🏷️'}</div>
+                            <div>${search ? 'No matching barcodes or SKUs found' : 'Upload barcode PDFs to view SKU report'}</div>
+                        </div>
+                    </td>
+                </tr>
+            `;
+            return;
+        }
+
+        // Sort by Quantity descending, then Barcode
+        entries.sort((a, b) => b.qty - a.qty || a.barcode.localeCompare(b.barcode));
+
+        let totalQty = 0;
+
+        entries.forEach(item => {
+            totalQty += item.qty;
+            const tr = document.createElement('tr');
+            const fileListStr = Array.from(item.files).join(', ');
+            tr.innerHTML = `
+                <td>
+                    <span class="sku-cell" title="Click to filter search">${item.barcode}</span>
+                    <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 2px;">
+                        From: ${fileListStr}
+                    </div>
+                </td>
+                <td style="max-width: 320px; line-height: 1.4;">
+                    <div style="font-weight: 600; color: #1e293b;">${item.title}</div>
+                </td>
+                <td>
+                    <span style="font-size: 0.8rem; font-weight: 700; color: #475569; background: #f1f5f9; padding: 2px 6px; border-radius: 4px;">
+                        ${item.condition}
+                    </span>
+                </td>
+                <td class="qty-cell" style="font-size: 1.05rem;">${item.qty}</td>
+            `;
+
+            tr.querySelector('.sku-cell').addEventListener('click', () => {
+                searchBar.value = item.barcode;
+                renderTable(skuData, item.barcode);
+            });
+
+            reportTableBody.appendChild(tr);
+        });
+
+        // Total row
+        const totalTr = document.createElement('tr');
+        totalTr.className = 'total-row';
+        totalTr.innerHTML = `
+            <td><strong>Total Unique SKUs: ${entries.length}</strong></td>
+            <td colspan="2" style="color: var(--text-muted); font-size: 0.8rem;">Ready for Thermal Roll Printing</td>
+            <td class="qty-cell" style="font-size: 1.15rem;">${totalQty} Labels</td>
+        `;
+        reportTableBody.appendChild(totalTr);
+
+        if (summaryMeta) {
+            summaryMeta.textContent = `${entries.length} Unique Barcode Types • ${totalQty} Total Thermal Stickers`;
+        }
+    }
+
+    // Export Picklist to CSV
+    function exportSummaryCsv() {
+        if (!skuData || Object.keys(skuData).length === 0) return;
+        const rows = [
+            ['Barcode_FNSKU', 'Product_Title', 'Condition', 'Stickers_Quantity', 'Source_Files']
+        ];
+
+        Object.values(skuData).forEach(item => {
+            const cleanTitle = (item.title || '').replace(/"/g, '""');
+            const filesStr = Array.from(item.files).join('; ').replace(/"/g, '""');
+            rows.push([
+                `"${item.barcode}"`,
+                `"${cleanTitle}"`,
+                `"${item.condition}"`,
+                item.qty,
+                `"${filesStr}"`
+            ]);
+        });
+
+        const csvContent = rows.map(r => r.join(',')).join('\r\n');
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Barcode_SKU_Summary_${Date.now()}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    }
+
+    // Render Canvas Previews
+    async function renderPreviews(pdfBytes) {
+        previewGrid.innerHTML = '';
+        const loadingTask = pdfjsLib.getDocument({ data: pdfBytes });
+        const pdf = await loadingTask.promise;
+        const total = pdf.numPages;
+
+        if (previewCountBadge) {
+            previewCountBadge.textContent = `${total} Sticker${total !== 1 ? 's' : ''}`;
+        }
+
+        // Limit initial DOM cards to 40 for optimal performance, with "Show All" button if > 40
+        const maxInitial = 40;
+        const renderCount = Math.min(total, maxInitial);
+
+        for (let i = 1; i <= renderCount; i++) {
+            await renderSinglePreviewCard(pdf, i, total);
+        }
+
+        if (total > maxInitial) {
+            const loadMoreCard = document.createElement('div');
+            loadMoreCard.style.gridColumn = '1 / -1';
+            loadMoreCard.style.textAlign = 'center';
+            loadMoreCard.style.padding = '1.5rem';
+            loadMoreCard.innerHTML = `
+                <button type="button" class="btn btn-secondary" style="margin: 0 auto; display: inline-flex;" id="barcodeLoadAllPreviewsBtn">
+                    Load All ${total} Previews (+ ${total - maxInitial} more)
+                </button>
+            `;
+            previewGrid.appendChild(loadMoreCard);
+
+            loadMoreCard.querySelector('#barcodeLoadAllPreviewsBtn').addEventListener('click', async () => {
+                loadMoreCard.remove();
+                for (let i = maxInitial + 1; i <= total; i++) {
+                    await renderSinglePreviewCard(pdf, i, total);
+                }
+            });
+        }
+    }
+
+    async function renderSinglePreviewCard(pdfDoc, pageNum, totalPages) {
+        const page = await pdfDoc.getPage(pageNum);
+        const stickerMeta = extractedStickers[pageNum - 1] || {};
+
+        const card = document.createElement('div');
+        card.className = 'preview-card';
+
+        const canvasWrapper = document.createElement('div');
+        canvasWrapper.className = 'preview-canvas-wrapper';
+
+        const canvas = document.createElement('canvas');
+        const context = canvas.getContext('2d');
+
+        const viewport = page.getViewport({ scale: 2.0 });
+        canvas.height = viewport.height;
+        canvas.width = viewport.width;
+
+        canvasWrapper.appendChild(canvas);
+        card.appendChild(canvasWrapper);
+
+        const info = document.createElement('div');
+        info.className = 'preview-info';
+        info.innerHTML = `
+            <div style="display: flex; align-items: center; gap: 0.4rem; overflow: hidden;">
+                <span class="page-number">#${pageNum}</span>
+                <span class="barcode-badge-pill">${stickerMeta.barcode || 'STICKER'}</span>
+            </div>
+            <span class="file-source-pill" title="${stickerMeta.fileName || ''}">${stickerMeta.fileName || 'PDF'}</span>
+        `;
+        card.appendChild(info);
+        previewGrid.appendChild(card);
+
+        const renderContext = {
+            canvasContext: context,
+            viewport: viewport
+        };
+        await page.render(renderContext).promise;
+    }
+
+    function showLoading(msg) {
+        statusBadge.className = 'status-badge loading';
+        statusText.textContent = msg;
+        statusBadge.style.display = 'flex';
+    }
+
+    function showSuccess(msg) {
+        statusBadge.className = 'status-badge success';
+        statusText.innerHTML = `<span>✓</span> ${msg}`;
+        statusBadge.style.display = 'flex';
+    }
+
+    function showError(msg) {
+        statusBadge.className = 'status-badge';
+        statusBadge.style.backgroundColor = '#fef2f2';
+        statusBadge.style.borderColor = '#fecaca';
+        statusBadge.style.color = '#b91c1c';
+        statusBadge.innerHTML = `<span>⚠️</span> <span>${msg}</span>`;
+        statusBadge.style.display = 'flex';
+    }
+
+    function reset() {
+        uploadedFiles = [];
+        mergedThermalPdfBytes = null;
+        extractedStickers = [];
+        skuData = {};
+        isProcessing = false;
+
+        renderFilesQueue();
+
+        statusBadge.style.display = 'none';
+        downloadBtn.disabled = true;
+        printBtn.disabled = true;
+        resetBtn.disabled = true;
+        searchBar.disabled = true;
+        searchBar.value = '';
+        if (exportCsvBtn) exportCsvBtn.style.display = 'none';
+
+        if (summaryMeta) {
+            summaryMeta.textContent = 'Upload barcode PDFs to analyze SKUs & counts';
+        }
+        if (previewCountBadge) {
+            previewCountBadge.textContent = '0 Stickers';
+        }
+
+        reportTableBody.innerHTML = `
+            <tr>
+                <td colspan="4">
+                    <div class="empty-state">
+                        <div class="empty-state-icon">🏷️</div>
+                        <div>Upload one or more barcode sticker PDFs to view the SKU summary report</div>
+                    </div>
+                </td>
+            </tr>
+        `;
+
+        previewGrid.innerHTML = `
+            <div class="empty-state" style="grid-column: 1 / -1; width: 100%;">
+                <div class="empty-state-icon">👁️</div>
+                <div>Cropped thermal sticker previews will appear here</div>
+            </div>
+        `;
+    }
+
+    return { init, reset };
+})();
+
+// Initialize all portals
 AmazonPortal.init();
 MeeshoPortal.init();
 FlipkartPortal.init();
+BarcodePortal.init();

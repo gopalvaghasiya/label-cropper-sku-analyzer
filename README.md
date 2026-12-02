@@ -1,10 +1,10 @@
-# E-Commerce Shipping Label Cropper & SKU Picklist Hub (Amazon, Meesho & Flipkart)
+# E-Commerce Shipping Label Cropper, SKU Picklist & Product Barcode Sticker Hub (Amazon, Meesho & Flipkart)
 
-🔗 **Live Tool**: [https://gopalvaghasiya.github.io/amazon-label-cropper-sku-analyzer/](https://gopalvaghasiya.github.io/amazon-label-cropper-sku-analyzer/)
+🔗 **Live Tool**: [https://gopalvaghasiya.github.io/label-cropper-sku-analyzer/](https://gopalvaghasiya.github.io/label-cropper-sku-analyzer/)
 
 A secure, high-performance, and **100% client-side web tool** designed for **Amazon, Meesho & Flipkart/Shopsy Sellers** to streamline their packaging, shipping, and dispatch workflows through a single unified URL.
 
-No need to open multiple websites or tools—switch seamlessly between **Amazon Portal**, **Meesho Portal**, and **Flipkart Portal** tabs, crop thermal shipping labels, filter tax invoices, generate SKU-wise dispatch picklists, and launch seller panels with 1 click.
+No need to open multiple websites or tools—switch seamlessly between **Amazon Portal**, **Meesho Portal**, **Flipkart Portal**, and **Barcode Sticker Portal** tabs, crop thermal shipping labels, filter tax invoices, generate SKU-wise dispatch picklists, and launch seller panels with 1 click.
 
 ---
 
@@ -28,8 +28,17 @@ No need to open multiple websites or tools—switch seamlessly between **Amazon 
 * **Order & Customer Breakdown**: Captures Flipkart Order IDs (`OD...`) and Customer names for the dispatch report.
 * **Thermal Print & Download**: Ready for standard 4x6 thermal barcode stickers.
 
+
+### 🖨️ Product Barcode Sticker Portal (Amazon FNSKU & Thermal Cropper)
+* **Multi-PDF Batch Merge**: Upload and merge multiple barcode PDF sheets downloaded for different SKUs or batch orders into a single unified thermal print stream.
+* **Intelligent Grid Cropper**: Auto-crops standard sheet templates including **30-up (3x10)**, **27-up (3x9)**, **24-up (3x8)**, **21-up (3x7)**, **40-up (4x10)**, and **44-up (4x11)** A4/Letter formats into individual sticker pages.
+* **Auto-Skip Empty / Blank Slots**: Only crops slots containing actual barcode stickers. Blank spaces on partial sheets (e.g. 9 stickers on a 30-up sheet) are automatically excluded so no physical thermal roll labels are wasted.
+* **Thermal Roll Sizing**: Tailor-fit stickers for **50x25mm (2"x1" Amazon FBA Standard)**, **50x30mm**, **50x38mm**, **57x32mm**, **40x20mm**, **75x50mm**, **4x6"**, or custom dimensions.
+* **Barcode & FNSKU Extractor**: Automatically parses Amazon FNSKU/ASIN codes (`X00...`), product titles, conditions (`New`), and compiles an instant SKU picklist with sticker counts.
+* **1-Click Thermal Print & CSV Export**: Send directly to thermal printers (Zebra, TSC, Xprinter, Rollo, etc.) or export barcode summary to CSV with 1 click.
+
 ### 📑 All-in-One Multi-Portal Hub
-* **Tab-Wise Navigation**: Switch between Amazon, Meesho, and Flipkart workspaces on one URL with URL hash routing (`#amazon`, `#meesho`, `#flipkart`).
+* **Tab-Wise Navigation**: Switch between Amazon, Meesho, and Flipkart workspaces on one URL with URL hash routing (`#amazon`, `#meesho`, `#flipkart`, `#barcode`).
 * **Quick Seller Panel Launch**: Direct 1-click launch links for **Amazon Seller Central**, **Meesho Supplier Panel**, and **Flipkart Seller Hub**.
 * **100% Client-Side (Zero Server Uploads)**: All PDF parsing, text extraction, and cropping run entirely within your local browser. Customer and invoice data stay 100% private.
 
@@ -58,7 +67,7 @@ Since this application runs entirely in the browser and requires no server-side 
    ```bash
    git push origin main
    ```
-3. Your site will be live at `https://gopalvaghasiya.github.io/amazon-label-cropper-sku-analyzer/`!
+3. Your site will be live at `https://gopalvaghasiya.github.io/label-cropper-sku-analyzer/`!
 
 ---
 

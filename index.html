@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     
     <!-- Primary SEO Meta Tags -->
-    <title>Amazon, Meesho & Flipkart Label Cropper & SKU Analyzer | Multi-Marketplace Hub</title>
-    <meta name="description" content="Crop Amazon, Meesho & Flipkart shipping label PDFs, remove tax invoice sheets, print thermal barcode stickers directly, and generate SKU-wise order dispatch reports instantly. 100% free & secure client-side tool for sellers.">
-    <meta name="keywords" content="Amazon label cropper, Meesho label cropper, Flipkart label cropper, Flipkart invoice crop, Flipkart shipping label only, Amazon SKU analyzer, Meesho SKU analyzer, Flipkart SKU analyzer, thermal printer shipping label crop, order quantity calculator, Zebra thermal label cropper, Xprinter label cropper">
+    <title>Amazon, Meesho, Flipkart Label Cropper & Product Barcode Sticker Hub</title>
+    <meta name="description" content="Crop Amazon, Meesho & Flipkart shipping labels, merge & crop Amazon FNSKU barcode stickers for 50x25mm thermal roll printers, remove tax invoices, and generate SKU-wise dispatch picklists instantly. 100% free & secure client-side tool.">
+    <meta name="keywords" content="Amazon label cropper, Meesho label cropper, Flipkart label cropper, barcode sticker cropper, Amazon FNSKU thermal cropper, 50x25mm barcode print, merge barcode pdf, 30 up labels thermal crop, Zebra barcode printer, Xprinter barcode stickers, thermal printer shipping label crop">
     <meta name="author" content="Gopal Vaghasiya">
     <meta name="publisher" content="Gopal Vaghasiya">
     <meta name="copyright" content="Gopal Vaghasiya">
@@ -86,6 +86,9 @@
             --meesho-light: #fdf2f8;
             --flipkart-color: #2563eb;
             --flipkart-light: #eff6ff;
+            --barcode-color: #059669;
+            --barcode-light: #ecfdf5;
+            --barcode-glow: rgba(5, 150, 105, 0.25);
 
             --text-main: #0f172a; /* Slate 900 */
             --text-muted: #64748b; /* Slate 500 */
@@ -130,6 +133,12 @@
             background-image: 
                 radial-gradient(at 0% 0%, rgba(40, 116, 240, 0.06) 0px, transparent 50%),
                 radial-gradient(at 100% 100%, rgba(245, 158, 11, 0.05) 0px, transparent 50%);
+        }
+
+        body.barcode-active {
+            background-image: 
+                radial-gradient(at 0% 0%, rgba(16, 185, 129, 0.07) 0px, transparent 50%),
+                radial-gradient(at 100% 100%, rgba(13, 148, 136, 0.06) 0px, transparent 50%);
         }
 
         /* Top Navigation Header */
@@ -266,6 +275,10 @@
             color: #2563eb;
         }
 
+        .tab-btn.active[data-tab="barcode"] {
+            color: #059669;
+        }
+
         .tab-icon {
             font-size: 1.05rem;
         }
@@ -369,6 +382,12 @@
 
         .flipkart-theme h1 {
             background: linear-gradient(135deg, #2563eb 0%, #d97706 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .barcode-theme h1 {
+            background: linear-gradient(135deg, #059669 0%, #0d9488 50%, #0284c7 100%);
             -webkit-background-clip: text;
             -webkit-text-fill-color: transparent;
         }
@@ -607,6 +626,262 @@
         .hub-launch-btn.flipkart-btn:hover {
             box-shadow: 0 6px 20px rgba(37, 99, 235, 0.45);
             transform: translateY(-2px);
+        }
+
+        /* Barcode Portal Card & Buttons */
+        .hub-portal-card.barcode-card::before {
+            background: linear-gradient(90deg, #059669, #0d9488);
+        }
+
+        .barcode-card .hub-portal-icon {
+            background: #ecfdf5;
+            border-color: #a7f3d0;
+        }
+
+        .hub-launch-btn.barcode-btn {
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+            color: #ffffff;
+            box-shadow: 0 4px 14px rgba(5, 150, 105, 0.25);
+        }
+
+        .hub-launch-btn.barcode-btn:hover {
+            box-shadow: 0 6px 20px rgba(5, 150, 105, 0.35);
+            transform: translateY(-2px);
+        }
+
+        /* Barcode Theme Portal Styles */
+        .barcode-theme .drop-zone {
+            border-color: #6ee7b7;
+            background: #f0fdf4;
+        }
+
+        .barcode-theme .drop-zone:hover,
+        .barcode-theme .drop-zone.dragover {
+            border-color: #059669;
+            background: #ecfdf5;
+            box-shadow: 0 0 0 4px rgba(5, 150, 105, 0.12);
+        }
+
+        .barcode-theme .control-label span.value {
+            color: #059669;
+        }
+
+        .barcode-theme input[type="range"]::-webkit-slider-thumb {
+            background: #059669;
+            box-shadow: 0 2px 6px rgba(5, 150, 105, 0.4);
+        }
+
+        .barcode-theme .btn {
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+            box-shadow: 0 4px 12px rgba(5, 150, 105, 0.25);
+        }
+
+        .barcode-theme .btn-print {
+            background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%);
+            box-shadow: 0 4px 12px rgba(13, 148, 136, 0.25);
+        }
+
+        .barcode-theme .status-badge.loading {
+            background: #ecfdf5;
+            border: 1px solid #a7f3d0;
+            color: #065f46;
+        }
+
+        .barcode-theme .search-bar:focus {
+            border-color: #059669;
+            box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.15);
+        }
+
+        .barcode-theme .sku-cell {
+            color: #059669;
+        }
+
+        .barcode-theme .sku-cell:hover {
+            color: #047857;
+        }
+
+        .barcode-theme .qty-cell {
+            color: #059669;
+        }
+
+        /* Form Inputs & Custom Controls */
+        .form-control {
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            padding: 0.6rem 0.85rem;
+            font-family: var(--font-body);
+            font-size: 0.88rem;
+            color: #0f172a;
+            font-weight: 500;
+            outline: none;
+            transition: all 0.2s ease;
+            width: 100%;
+        }
+
+        .form-control:focus {
+            border-color: #059669;
+            box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.15);
+        }
+
+        .form-control:disabled {
+            background: #f1f5f9;
+            color: #94a3b8;
+            cursor: not-allowed;
+        }
+
+        /* Multi-File Upload Queue List */
+        .file-queue-container {
+            display: flex;
+            flex-direction: column;
+            gap: 0.45rem;
+            max-height: 180px;
+            overflow-y: auto;
+            padding-right: 0.25rem;
+        }
+
+        .file-queue-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0.55rem 0.75rem;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            gap: 0.6rem;
+            transition: background 0.15s ease;
+        }
+
+        .file-queue-item:hover {
+            background: #f1f5f9;
+        }
+
+        .file-queue-item .file-info-group {
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            flex: 1;
+        }
+
+        .file-queue-item .file-name {
+            font-weight: 700;
+            font-size: 0.84rem;
+            color: #1e293b;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .file-queue-item .file-meta {
+            font-size: 0.72rem;
+            color: #64748b;
+            display: flex;
+            gap: 0.5rem;
+            align-items: center;
+        }
+
+        .file-queue-item .btn-remove-file {
+            background: #fee2e2;
+            border: 1px solid #fecaca;
+            color: #ef4444;
+            cursor: pointer;
+            font-size: 0.85rem;
+            width: 26px;
+            height: 26px;
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            transition: all 0.15s ease;
+            flex-shrink: 0;
+        }
+
+        .file-queue-item .btn-remove-file:hover {
+            background: #ef4444;
+            color: #ffffff;
+        }
+
+        .btn-text-action {
+            background: none;
+            border: none;
+            color: #059669;
+            font-weight: 700;
+            font-size: 0.76rem;
+            cursor: pointer;
+            padding: 0.15rem 0.35rem;
+            border-radius: 4px;
+        }
+
+        .btn-text-action:hover {
+            text-decoration: underline;
+        }
+
+        .btn-text-action.danger {
+            color: #ef4444;
+        }
+
+        .btn-icon-action {
+            background: #f8fafc;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            padding: 0.5rem 0.75rem;
+            font-size: 0.82rem;
+            font-weight: 700;
+            cursor: pointer;
+            color: #334155;
+            transition: all 0.2s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.3rem;
+        }
+
+        .btn-icon-action:hover {
+            background: #ffffff;
+            border-color: #059669;
+            color: #059669;
+        }
+
+        /* Landscape Barcode Previews */
+        .barcode-preview-grid {
+            grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+        }
+
+        .barcode-preview-grid .preview-canvas-wrapper {
+            aspect-ratio: 2 / 1;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            padding: 4px;
+        }
+
+        .barcode-badge-pill {
+            background: #ecfdf5;
+            color: #059669;
+            border: 1px solid #a7f3d0;
+            font-family: monospace;
+            font-weight: 800;
+            font-size: 0.72rem;
+            padding: 0.15rem 0.45rem;
+            border-radius: 6px;
+        }
+
+        .file-source-pill {
+            background: #f1f5f9;
+            color: #475569;
+            font-size: 0.68rem;
+            font-weight: 600;
+            padding: 0.15rem 0.4rem;
+            border-radius: 4px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            max-width: 110px;
+        }
+
+        .guide-badge-barcode {
+            background: #ecfdf5;
+            color: #059669;
+            border: 1px solid #a7f3d0;
         }
 
         /* Drop Zone */
@@ -1497,6 +1772,10 @@
                     <span class="tab-icon">🏷️</span>
                     <span>Flipkart</span>
                 </button>
+                <button class="tab-btn" data-tab="barcode" id="tabBtnBarcode">
+                    <span class="tab-icon">🖨️</span>
+                    <span>Barcode Stickers</span>
+                </button>
             </div>
 
             <div class="quick-portal-links">
@@ -1603,6 +1882,32 @@
                 </div>
                 <button class="hub-launch-btn flipkart-btn" data-launch="flipkart">
                     <span>Open Flipkart Tool</span> &rarr;
+                </button>
+            </div>
+
+            <!-- Barcode Sticker Card -->
+            <div class="hub-portal-card barcode-card">
+                <div>
+                    <div class="hub-card-header">
+                        <div class="hub-portal-icon">🖨️</div>
+                        <div>
+                            <div class="hub-portal-title">Barcode Sticker Portal</div>
+                            <span style="font-size: 0.8rem; color: #059669; font-weight: 600;">Amazon FBA & Thermal Cropper</span>
+                        </div>
+                    </div>
+                    <p class="hub-portal-desc" style="margin-top: 0.85rem;">
+                        Upload and merge multiple barcode PDFs. Crop 30-up, 24-up, and 27-up A4/Letter sheets into individual 50x25mm / 2x1" thermal roll stickers, auto-skip empty slots, and print directly.
+                    </p>
+                    <ul class="hub-portal-features" style="margin-top: 0.75rem;">
+                        <li><span class="check">✓</span> Multi-PDF Batch Merge & Processing</li>
+                        <li><span class="check">✓</span> 30-up / 24-up / 27-up Sheet Grid Auto-Crop</li>
+                        <li><span class="check">✓</span> Auto-Exclude Blank / Empty Slots</li>
+                        <li><span class="check">✓</span> 50x25mm, 50x30mm & Custom Thermal Sizes</li>
+                        <li><span class="check">✓</span> 1-Click Direct Thermal Printing</li>
+                    </ul>
+                </div>
+                <button class="hub-launch-btn barcode-btn" data-launch="barcode">
+                    <span>Open Barcode Tool</span> &rarr;
                 </button>
             </div>
         </div>
@@ -1801,6 +2106,43 @@
                     </div>
 
                     <button class="view-more-btn" data-target="guide-logistics-content">
+                        <span class="view-more-text">Read Full Guide</span>
+                        <span class="view-more-arrow">&#9660;</span>
+                    </button>
+                </div>
+
+                <!-- Guide 6: Product Barcode Cropping -->
+                <div class="seo-guide-card">
+                    <div>
+                        <div class="guide-top-meta">
+                            <span class="guide-badge guide-badge-barcode">Amazon FBA & Thermal</span>
+                            <span class="guide-read-time">📖 4 min read</span>
+                        </div>
+                        <h3 class="guide-title">How to Crop Amazon Barcode Labels (FNSKU 30-up Sheets) for 50x25mm Thermal Printers</h3>
+                        <p class="guide-summary">
+                            Amazon generates A4 or Letter sheets with 30 barcode stickers. Learn how to merge multiple SKU PDFs, extract individual labels for thermal roll printers, and eliminate blank empty slots.
+                        </p>
+                    </div>
+
+                    <div class="view-more-content collapsed" id="guide-barcode-content">
+                        <div class="guide-full-body">
+                            <h4>Why Can't 30-up Barcode Sheets Print on Thermal Roll Printers Directly?</h4>
+                            <p>When you download FBA Item Labels from Amazon Seller Central, Amazon provides them in 30-up (3 columns x 10 rows on US Letter or A4) sheet templates designed for desktop laser/inkjet sticker sheets (such as Avery 5160 / 8160). However, professional e-commerce dispatch stations use direct thermal barcode roll printers (such as Zebra, TSC, TVS, or Xprinter) loaded with continuous 50mm x 25mm (2" x 1") adhesive rolls.</p>
+                            
+                            <h4>Key Challenges Solved:</h4>
+                            <ul>
+                                <li><strong>Multi-PDF Merge:</strong> Sellers often have different PDF files for different SKUs or quantities. Our tool allows you to drag & drop multiple PDFs simultaneously and merge them into one continuous thermal print stream.</li>
+                                <li><strong>Auto-Skip Blank Slots:</strong> When printing partial sheets (for example, 9 stickers remaining on a 30-slot sheet), our smart content-detection skips empty slots so you never waste physical thermal stickers.</li>
+                                <li><strong>Precise 50x25mm / 2x1" Dimensions:</strong> Each sticker is cropped and scaled to fit standard thermal rolls with customizable edge margins, ensuring barcode scanners read the 1D barcode lines instantly without distortion.</li>
+                            </ul>
+
+                            <div class="guide-tip-box">
+                                💡 <strong>Pro Tip:</strong> For the sharpest barcode contrast on direct thermal paper, set your thermal printer driver darkness to 8 - 12 and speed to 3.0 - 4.0 ips.
+                            </div>
+                        </div>
+                    </div>
+
+                    <button class="view-more-btn" data-target="guide-barcode-content">
                         <span class="view-more-text">Read Full Guide</span>
                         <span class="view-more-arrow">&#9660;</span>
                     </button>
@@ -2125,6 +2467,214 @@
         </div>
     </div>
 
+    <!-- ========================================================================= -->
+    <!-- BARCODE STICKER PORTAL WORKSPACE                                          -->
+    <!-- ========================================================================= -->
+    <div id="barcodePortal" class="portal-pane barcode-theme">
+        <header>
+            <h1>Product Barcode Sticker Cropper & Merger</h1>
+            <p>Upload and merge multiple barcode label PDFs (Amazon FNSKU, Flipkart & product stickers). Automatically crop 30-up, 24-up, and 27-up A4/Letter sheets into individual thermal printer stickers, skip empty slots, and print directly to thermal roll printers.</p>
+        </header>
+
+        <div class="main-container">
+            <div class="glass-panel" style="display: flex; flex-direction: column; gap: 1.35rem; height: fit-content;">
+                
+                <!-- Multi-File Drop Zone -->
+                <div class="drop-zone" id="barcodeDropZone">
+                    <div class="drop-zone-icon">🖨️</div>
+                    <p>Drag & drop Barcode PDFs here (Multi-File Merge)</p>
+                    <span>Upload one or multiple PDF sheets or browse files</span>
+                    <input type="file" id="barcodeFileInput" class="file-input" accept="application/pdf" multiple>
+                </div>
+
+                <!-- Uploaded Files Queue List -->
+                <div id="barcodeFilesQueueWrap" style="display: none; flex-direction: column; gap: 0.6rem;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span style="font-size: 0.8rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.05em;">
+                            Uploaded Files (<span id="barcodeFilesCount">0</span>)
+                        </span>
+                        <div style="display: flex; gap: 0.5rem;">
+                            <button type="button" id="barcodeAddMoreBtn" class="btn-text-action" title="Add more PDF files">
+                                + Add More
+                            </button>
+                            <button type="button" id="barcodeClearFilesBtn" class="btn-text-action danger" title="Clear all uploaded files">
+                                Clear All
+                            </button>
+                        </div>
+                    </div>
+                    <div class="file-queue-container" id="barcodeFilesList">
+                        <!-- Dynamic file items -->
+                    </div>
+                </div>
+
+                <!-- Status Badge -->
+                <div class="status-badge" id="barcodeStatusBadge">
+                    <div class="spinner"></div>
+                    <span id="barcodeStatusText">Ready</span>
+                </div>
+
+                <!-- Thermal Printer & Grid Controls -->
+                <div class="controls-panel" style="margin-top: 0;">
+                    
+                    <!-- Thermal Sticker Roll Size Selection -->
+                    <div class="control-group">
+                        <div class="control-label">
+                            <span>Thermal Printer Roll Size</span>
+                            <span class="value" id="barcodeThermalSizeBadge">50×25 mm</span>
+                        </div>
+                        <select id="barcodeThermalSizeSelect" class="form-control">
+                            <option value="50x25" selected>50 mm × 25 mm (2″ × 1″) - Amazon FBA Default</option>
+                            <option value="50x30">50 mm × 30 mm</option>
+                            <option value="50x38">50 mm × 38 mm (2″ × 1.5″)</option>
+                            <option value="57x32">57 mm × 32 mm (2.25″ × 1.25″)</option>
+                            <option value="40x20">40 mm × 20 mm</option>
+                            <option value="75x50">75 mm × 50 mm (3″ × 2″)</option>
+                            <option value="100x150">100 mm × 150 mm (4″ × 6″ Thermal)</option>
+                            <option value="custom">Custom Size (W × H in mm)...</option>
+                        </select>
+                        <div id="barcodeCustomSizeRow" style="display: none; gap: 0.5rem; margin-top: 0.4rem;">
+                            <input type="number" id="barcodeCustomWidth" placeholder="Width (mm)" value="50" min="10" max="300" class="form-control">
+                            <input type="number" id="barcodeCustomHeight" placeholder="Height (mm)" value="25" min="10" max="300" class="form-control">
+                        </div>
+                        <span style="font-size: 0.73rem; color: var(--text-muted);">Exact physical dimensions of each thermal sticker on your printer roll.</span>
+                    </div>
+
+                    <!-- Input Sheet Grid Preset -->
+                    <div class="control-group">
+                        <div class="control-label">
+                            <span>Sheet Barcode Layout</span>
+                            <span class="value" id="barcodeGridBadge">30-up (3×10)</span>
+                        </div>
+                        <select id="barcodeGridPresetSelect" class="form-control">
+                            <option value="30" selected>30 Labels / Sheet (3×10 Grid) - Amazon Standard</option>
+                            <option value="27">27 Labels / Sheet (3×9 Grid - 63.5×29.6mm)</option>
+                            <option value="24">24 Labels / Sheet (3×8 Grid - 64×34mm)</option>
+                            <option value="21">21 Labels / Sheet (3×7 Grid - 63.5×38.1mm)</option>
+                            <option value="40">40 Labels / Sheet (4×10 Grid - 52.5×29.7mm)</option>
+                            <option value="44">44 Labels / Sheet (4×11 Grid - 48.5×25.4mm)</option>
+                            <option value="single">1 Label / Page (Single Sticker Input)</option>
+                            <option value="auto">Auto-Detect Sheet Grid</option>
+                            <option value="custom_grid">Custom Grid (Cols × Rows)...</option>
+                        </select>
+                        <div id="barcodeCustomGridRow" style="display: none; gap: 0.5rem; margin-top: 0.4rem;">
+                            <input type="number" id="barcodeCustomCols" placeholder="Columns (e.g. 3)" value="3" min="1" max="10" class="form-control">
+                            <input type="number" id="barcodeCustomRows" placeholder="Rows (e.g. 10)" value="10" min="1" max="30" class="form-control">
+                        </div>
+                        <span style="font-size: 0.73rem; color: var(--text-muted);">Grid layout on your downloaded PDF sheet (A4 or US Letter).</span>
+                    </div>
+
+                    <!-- Label Orientation -->
+                    <div class="control-group">
+                        <div class="control-label">
+                            <span>Sticker Feed Orientation</span>
+                        </div>
+                        <select id="barcodeOrientationSelect" class="form-control">
+                            <option value="0" selected>0° Normal (Horizontal Feed)</option>
+                            <option value="90">90° Rotate Clockwise (Vertical Feed)</option>
+                            <option value="180">180° Inverted (Upside Down)</option>
+                            <option value="270">270° Rotate Counter-Clockwise</option>
+                        </select>
+                    </div>
+
+                    <!-- Auto-Exclude Empty Slots Checkbox -->
+                    <label class="custom-checkbox-wrap" style="display: flex; align-items: flex-start; gap: 0.6rem; cursor: pointer; user-select: none;">
+                        <input type="checkbox" id="barcodeExcludeEmptyCheck" checked style="width: 17px; height: 17px; margin-top: 2px; accent-color: #059669; cursor: pointer;">
+                        <div>
+                            <span style="font-size: 0.84rem; font-weight: 700; color: var(--text-main);">Auto-Skip Empty / Blank Slots</span>
+                            <p style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.15rem; line-height: 1.4;">
+                                Only crops slots containing actual barcode stickers. Blank slots (e.g. 9 stickers on 30-slot sheet) are excluded so no thermal stickers are wasted.
+                            </p>
+                        </div>
+                    </label>
+
+                    <!-- Sticker Inset / Margin Slider -->
+                    <div class="control-group">
+                        <div class="control-label">
+                            <span>Sticker Edge Margin</span>
+                            <span class="value" id="barcodePaddingVal">1.5 mm</span>
+                        </div>
+                        <input type="range" id="barcodePaddingSlider" min="0" max="5" step="0.5" value="1.5">
+                        <span style="font-size: 0.73rem; color: var(--text-muted);">Protective margin around barcode inside the thermal sticker.</span>
+                    </div>
+
+                    <!-- Action Buttons -->
+                    <div class="action-buttons">
+                        <button class="btn" id="barcodeDownloadBtn" disabled>
+                            <span>⚡</span> Download Merged PDF
+                        </button>
+                        <button class="btn btn-print" id="barcodePrintBtn" disabled>
+                            <span>🖨️</span> Print Labels
+                        </button>
+                    </div>
+                    
+                    <button class="btn btn-secondary" id="barcodeResetBtn" disabled>
+                        Reset Barcode Tool
+                    </button>
+                </div>
+            </div>
+
+            <!-- Right Dashboard Column -->
+            <div class="glass-panel dashboard-content">
+                <div class="report-section">
+                    <div class="section-header">
+                        <div>
+                            <div class="section-title">
+                                🏷️ Product Barcode & SKU Summary
+                            </div>
+                            <span style="font-size: 0.8rem; color: var(--text-muted);" id="barcodeSummaryMeta">
+                                Upload barcode PDFs to analyze SKUs & counts
+                            </span>
+                        </div>
+                        <div style="display: flex; gap: 0.5rem; align-items: center;">
+                            <input type="text" class="search-bar" id="barcodeSearchBar" placeholder="Search Barcode / Title..." disabled>
+                            <button id="barcodeExportCsvBtn" class="btn-icon-action" title="Export SKU picklist as CSV" style="display: none;">
+                                📥 CSV
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Barcode / FNSKU</th>
+                                    <th>Product Title / Description</th>
+                                    <th>Condition</th>
+                                    <th>Stickers Qty</th>
+                                </tr>
+                            </thead>
+                            <tbody id="barcodeReportTableBody">
+                                <tr>
+                                    <td colspan="4">
+                                        <div class="empty-state">
+                                            <div class="empty-state-icon">🏷️</div>
+                                            <div>Upload one or more barcode sticker PDFs to view the SKU summary report</div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <hr style="border: none; border-top: 1px solid var(--card-border);">
+
+                <div class="preview-section">
+                    <div class="section-header" style="margin-bottom: 0.5rem;">
+                        <div class="section-title">
+                            Cropped Thermal Stickers Preview (<span id="barcodePreviewCountBadge">0 Stickers</span>)
+                        </div>
+                    </div>
+                    <div class="preview-grid barcode-preview-grid" id="barcodePreviewGrid">
+                        <div class="empty-state" style="grid-column: 1 / -1; width: 100%;">
+                            <div class="empty-state-icon">👁️</div>
+                            <div>Cropped thermal sticker previews will appear here</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <!-- AdSense Compliant Footer -->
     <footer class="app-footer">
@@ -2178,6 +2728,6 @@
     </div>
 
     <!-- Main Logic Script -->
-    <script src="app.js?v=3.0"></script>
+    <script src="app.js?v=4.0"></script>
 </body>
 </html>
