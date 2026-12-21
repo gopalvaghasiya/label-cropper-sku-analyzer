@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Amazon Easy Ship Auto Label Crop & Print</title>
+    <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+    <div class="popup-shell">
+        <header class="popup-header">
+            <div class="brand">
+                <img src="icons/icon32.png" alt="Logo" class="brand-icon">
+                <div>
+                    <h1>AMZ Label Crop</h1>
+                    <p>Easy Ship Auto Crop &amp; Print</p>
+                </div>
+            </div>
+            <span class="status-pill" id="statusPill">Ready</span>
+        </header>
+
+        <section class="card pdf-card">
+            <div class="card-label">1-Click Easy Ship Workflow</div>
+            <div class="live-flow-msg" id="liveFlowMsg" style="display:none;"></div>
+            <button class="btn btn-primary" id="oneClickBtn">
+                <span>🚀</span> 1-Click: Today’s Labels → Print
+            </button>
+            <button class="btn btn-ghost" id="stopFlowBtn" style="display:none; color:#fca5a5;">
+                ■ Stop Auto-Flow
+            </button>
+            <div class="card-label" style="margin-top:4px;">Captured Label PDF</div>
+            <div class="pdf-info" id="pdfInfo">
+                <div class="empty-msg">No PDF captured yet. Click the 1-Click button above or download Easy Ship labels.</div>
+            </div>
+            <button class="btn btn-secondary" id="sendBtn" disabled style="width:100%;">
+                <span>⚡</span> Re-send Captured PDF to Cropper
+            </button>
+            <div class="btn-row">
+                <button class="btn btn-secondary" id="openOrdersBtn">📦 Easy Ship Orders</button>
+                <button class="btn btn-secondary" id="openCropperBtn">↗ Open Cropper</button>
+            </div>
+            <button class="btn btn-ghost" id="clearBtn" style="display:none;">Clear captured PDF</button>
+        </section>
+
+        <section class="card settings-card">
+            <div class="card-label">Automation Settings</div>
+
+            <label class="toggle-row">
+                <div>
+                    <div class="toggle-title">Auto-send PDF on download</div>
+                    <div class="toggle-sub">Opens Cropper immediately after Amazon PDF downloads</div>
+                </div>
+                <input type="checkbox" id="autoSendToggle" checked>
+            </label>
+
+            <label class="toggle-row">
+                <div>
+                    <div class="toggle-title">Auto-open Print Preview</div>
+                    <div class="toggle-sub">User just clicks Print after cropping finishes</div>
+                </div>
+                <input type="checkbox" id="autoPrintToggle" checked>
+            </label>
+
+            <div class="slider-row">
+                <div class="slider-head">
+                    <span>Thermal Crop Height</span>
+                    <span class="slider-val" id="cropValLabel">100%</span>
+                </div>
+                <input type="range" id="cropPercentSlider" min="30" max="100" value="100">
+            </div>
+
+            <div class="url-row">
+                <label for="targetPreset">Cropper Web App</label>
+                <select id="targetPreset">
+                    <option value="https://gopalvaghasiya.github.io/label-cropper-sku-analyzer/#amazon">Live (GitHub Pages)</option>
+                    <option value="http://localhost/Amzone_SKUwise_Report_And_Crop/#amazon">Localhost (XAMPP)</option>
+                    <option value="custom">Custom URL</option>
+                </select>
+                <input type="url" id="customUrlInput" placeholder="https://example.com/#amazon" style="display:none;">
+            </div>
+
+            <div class="saved-toast" id="savedToast">Settings saved ✓</div>
+        </section>
+    </div>
+
+    <script src="popup.js"></script>
+</body>
+</html>

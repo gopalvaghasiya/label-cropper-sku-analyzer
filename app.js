@@ -203,7 +203,7 @@ function getLinesFromItems(items) {
 }
 
 // Render previews to grid
-async function renderPreviewsToContainer(pdfBytes, containerElement, labelType = 'Shipping Label') {
+async function renderPreviewsToContainer(pdfBytes, containerElement, labelType = 'Shipping Label', sizeTag = '4x6 Thermal') {
     containerElement.innerHTML = '';
     const loadingTask = pdfjsLib.getDocument({ data: pdfBytes });
     const pdf = await loadingTask.promise;
@@ -230,7 +230,7 @@ async function renderPreviewsToContainer(pdfBytes, containerElement, labelType =
         const info = document.createElement('div');
         info.className = 'preview-info';
         info.innerHTML = `
-            <span>${labelType} (4x6 Thermal)</span>
+            <span>${labelType} (${sizeTag})</span>
             <span class="page-number">Page ${i}</span>
         `;
         card.appendChild(info);
@@ -417,9 +417,13 @@ const AmazonPortal = (() => {
         return await newDoc.save();
     }
 
-    async function handleFile(file) {
+    async function handleFile(file, options = {}) {
         reset();
-        showLoading('Reading Amazon PDF file...');
+        const cropPercent = Number.isFinite(Number(options.cropPercent))
+            ? Math.min(100, Math.max(30, parseInt(options.cropPercent, 10)))
+            : 100;
+        const autoPrint = Boolean(options.autoPrint);
+        showLoading(options.source === 'extension' ? 'Received Amazon Easy Ship PDF from extension...' : 'Reading Amazon PDF file...');
         
         try {
             const arrayBuffer = await file.arrayBuffer();
@@ -447,7 +451,9 @@ const AmazonPortal = (() => {
             const sortedLabelPageIndexes = labelPageDetails.map(item => item.labelPageIndex);
             
             cleanLabelPdfBytes = await extractLabelPages(currentPdfBytes.slice(0), sortedLabelPageIndexes, parsed.invoicePageSkus);
-            croppedPdfBytes = await cropAmazonPDF(cleanLabelPdfBytes.slice(0), 100);
+            croppedPdfBytes = await cropAmazonPDF(cleanLabelPdfBytes.slice(0), cropPercent);
+            cropHeightSlider.value = cropPercent;
+            heightVal.textContent = cropPercent + '%';
             
             showLoading('Generating 4x6 thermal previews...');
             await renderPreviewsToContainer(croppedPdfBytes.slice(0), previewGrid, 'Amazon 4x6 Sticker');
@@ -459,7 +465,14 @@ const AmazonPortal = (() => {
             searchBar.disabled = false;
             
             const labelCount = parsed.labelPageIndexes.length;
-            showSuccess(`Processed ${labelCount} Amazon 4x6 label${labelCount !== 1 ? 's' : ''} and ${Object.keys(skuData).length} unique SKU types!`);
+            if (autoPrint && labelCount > 0) {
+                showSuccess(`Processed ${labelCount} Amazon 4x6 label${labelCount !== 1 ? 's' : ''} — opening Print Preview...`);
+                setTimeout(() => {
+                    printPDFBytes(croppedPdfBytes || cleanLabelPdfBytes);
+                }, 250);
+            } else {
+                showSuccess(`Processed ${labelCount} Amazon 4x6 label${labelCount !== 1 ? 's' : ''} and ${Object.keys(skuData).length} unique SKU types!`);
+            }
         } catch (err) {
             console.error(err);
             showError('Error: ' + err.message);
@@ -694,22 +707,27 @@ const AmazonPortal = (() => {
         `;
     }
 
-    return { init, reset };
+    return { init, reset, handleFile };
 })();
 
 
 // =========================================================================
-// MEESHO PORTAL MODULE (4x6 Thermal Format)
+// MEESHO PORTAL MODULE (Smart Thermal Label Cropper & SKU Analyzer)
 // =========================================================================
 const MeeshoPortal = (() => {
     let currentPdfBytes = null;
     let croppedPdfBytes = null;
     let skuData = {};
+    let pageLabelBoxes = [];
 
     const meeshoDropZone = document.getElementById('meeshoDropZone');
     const meeshoFileInput = document.getElementById('meeshoFileInput');
     const meeshoStatusBadge = document.getElementById('meeshoStatusBadge');
     const meeshoStatusText = document.getElementById('meeshoStatusText');
+    const meeshoAutoCropCheck = document.getElementById('meeshoAutoCropCheck');
+    const meeshoThermalSizeSelect = document.getElementById('meeshoThermalSizeSelect');
+    const meeshoThermalSizeBadge = document.getElementById('meeshoThermalSizeBadge');
+    const meeshoOrientationSelect = document.getElementById('meeshoOrientationSelect');
     const meeshoCropHeightSlider = document.getElementById('meeshoCropHeightSlider');
     const meeshoHeightVal = document.getElementById('meeshoHeightVal');
     const meeshoDownloadBtn = document.getElementById('meeshoDownloadBtn');
@@ -718,6 +736,41 @@ const MeeshoPortal = (() => {
     const meeshoSearchBar = document.getElementById('meeshoSearchBar');
     const meeshoReportTableBody = document.getElementById('meeshoReportTableBody');
     const meeshoPreviewGrid = document.getElementById('meeshoPreviewGrid');
+
+    const THERMAL_SIZE_LABELS = {
+        '4x6': { badge: '4×6 in', previewTag: '4x6 Thermal', fileTag: '4x6_Thermal' },
+        '4x4': { badge: '4×4 in', previewTag: '4x4 Thermal', fileTag: '4x4_Thermal' },
+        'fit4w': { badge: '4″ Auto', previewTag: '4" Auto Thermal', fileTag: '4in_Auto_Thermal' }
+    };
+
+    function getThermalConfig() {
+        const sizeMode = meeshoThermalSizeSelect ? meeshoThermalSizeSelect.value : '4x6';
+        const orientationMode = meeshoOrientationSelect ? meeshoOrientationSelect.value : 'auto';
+        const autoCrop = meeshoAutoCropCheck ? meeshoAutoCropCheck.checked : true;
+        const cropPercent = parseInt(meeshoCropHeightSlider.value, 10) || 100;
+        return { sizeMode, orientationMode, autoCrop, cropPercent };
+    }
+
+    function updateThermalSizeBadge() {
+        const cfg = getThermalConfig();
+        const meta = THERMAL_SIZE_LABELS[cfg.sizeMode] || THERMAL_SIZE_LABELS['4x6'];
+        if (meeshoThermalSizeBadge) meeshoThermalSizeBadge.textContent = meta.badge;
+    }
+
+    async function reCropAndRender() {
+        if (!currentPdfBytes) return;
+        const cfg = getThermalConfig();
+        const meta = THERMAL_SIZE_LABELS[cfg.sizeMode] || THERMAL_SIZE_LABELS['4x6'];
+        showLoading(`Formatting Meesho labels to ${meta.badge} thermal size...`);
+        try {
+            croppedPdfBytes = await cropMeeshoToThermal(currentPdfBytes.slice(0), pageLabelBoxes, cfg);
+            await renderPreviewsToContainer(croppedPdfBytes.slice(0), meeshoPreviewGrid, 'Meesho Sticker', meta.previewTag);
+            showSuccess(`Meesho ${meta.badge} thermal labels updated successfully!`);
+        } catch (err) {
+            console.error(err);
+            showError('Error formatting Meesho labels: ' + err.message);
+        }
+    }
 
     function init() {
         if (!meeshoDropZone) return;
@@ -732,7 +785,7 @@ const MeeshoPortal = (() => {
             e.preventDefault();
             meeshoDropZone.classList.remove('dragover');
             const files = e.dataTransfer.files;
-            if (files.length > 0 && files[0].type === 'application/pdf') {
+            if (files.length > 0 && (files[0].type === 'application/pdf' || files[0].name.toLowerCase().endsWith('.pdf'))) {
                 handleFile(files[0]);
             } else {
                 alert('Please drop a valid Meesho PDF file.');
@@ -747,31 +800,36 @@ const MeeshoPortal = (() => {
 
         meeshoResetBtn.addEventListener('click', reset);
 
+        if (meeshoAutoCropCheck) {
+            meeshoAutoCropCheck.addEventListener('change', reCropAndRender);
+        }
+
+        if (meeshoThermalSizeSelect) {
+            meeshoThermalSizeSelect.addEventListener('change', () => {
+                updateThermalSizeBadge();
+                reCropAndRender();
+            });
+        }
+
+        if (meeshoOrientationSelect) {
+            meeshoOrientationSelect.addEventListener('change', reCropAndRender);
+        }
+
         meeshoCropHeightSlider.addEventListener('input', (e) => {
             meeshoHeightVal.textContent = e.target.value + '%';
         });
 
-        meeshoCropHeightSlider.addEventListener('change', async (e) => {
-            if (!currentPdfBytes) return;
-            showLoading('Formatting Meesho labels for 4x6 thermal printer...');
-            try {
-                const cropVal = parseInt(e.target.value, 10);
-                croppedPdfBytes = await cropMeeshoTo4x6(currentPdfBytes.slice(0), cropVal);
-                await renderPreviewsToContainer(croppedPdfBytes.slice(0), meeshoPreviewGrid, 'Meesho 4x6 Sticker');
-                showSuccess('Meesho 4x6 labels formatted successfully!');
-            } catch (err) {
-                console.error(err);
-                showSuccess('Error adjusting crop height.');
-            }
-        });
+        meeshoCropHeightSlider.addEventListener('change', reCropAndRender);
 
         meeshoDownloadBtn.addEventListener('click', () => {
             if (!croppedPdfBytes) return;
+            const cfg = getThermalConfig();
+            const meta = THERMAL_SIZE_LABELS[cfg.sizeMode] || THERMAL_SIZE_LABELS['4x6'];
             const blob = new Blob([croppedPdfBytes], { type: 'application/pdf' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = 'Meesho_4x6_Thermal_Labels.pdf';
+            a.download = `Meesho_${meta.fileTag}_Labels.pdf`;
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
@@ -785,46 +843,355 @@ const MeeshoPortal = (() => {
         meeshoSearchBar.addEventListener('input', () => {
             renderTable(skuData, meeshoSearchBar.value.trim());
         });
+
+        updateThermalSizeBadge();
     }
 
-    async function cropMeeshoTo4x6(pdfBytes, cropPercentage) {
+    /**
+     * Inspects a single Meesho PDF page in visual viewport coordinates to:
+     * 1) Locate any bottom Tax Invoice / Fold Here boundary,
+     * 2) Render and pixel-scan the shipping label region to strip outer white margins and detached cut-lines,
+     * 3) Map visual coordinates back to PDF user-space while preserving page rotation.
+     */
+    async function detectMeeshoLabelBox(page, textContent, scanCanvas) {
+        const viewport = page.getViewport({ scale: 1.0 });
+        const viewW = viewport.width;
+        const viewH = viewport.height;
+        const pageRotation = ((page.rotate || 0) % 360 + 360) % 360;
+
+        // Project text items into visual top-down coordinates (y = 0 at top)
+        const visItems = [];
+        for (const item of textContent.items) {
+            const str = item.str ? item.str.trim() : '';
+            if (!str) continue;
+            const tx = item.transform[4];
+            const ty = item.transform[5];
+            const w = item.width || 0;
+            const h = item.height || 10;
+            const [x1, y1] = viewport.convertToViewportPoint(tx, ty);
+            const [x2, y2] = viewport.convertToViewportPoint(tx + w, ty + h);
+            visItems.push({
+                str,
+                vxLeft: Math.min(x1, x2),
+                vxRight: Math.max(x1, x2),
+                vyTop: Math.min(y1, y2),
+                vyBottom: Math.max(y1, y2)
+            });
+        }
+
+        const visLines = [];
+        for (const it of visItems) {
+            let row = visLines.find(r => Math.abs(r.vyTop - it.vyTop) <= 5);
+            if (row) {
+                row.items.push(it);
+                row.vyTop = Math.min(row.vyTop, it.vyTop);
+                row.vyBottom = Math.max(row.vyBottom, it.vyBottom);
+            } else {
+                visLines.push({ vyTop: it.vyTop, vyBottom: it.vyBottom, items: [it] });
+            }
+        }
+        visLines.sort((a, b) => a.vyTop - b.vyTop);
+        for (const row of visLines) {
+            row.items.sort((a, b) => a.vxLeft - b.vxLeft);
+            row.text = row.items.map(it => it.str).join(' ');
+        }
+
+        // Detect Tax Invoice / cut-line below the shipping label
+        let invoiceStartVy = null;
+        for (const row of visLines) {
+            if (row.vyTop >= viewH * 0.22) {
+                if (/\bTAX\s*INVOICE\b|Original\s*For\s*Recipient|\bBill\s*of\s*Supply\b|\bFold\s*Here\b/i.test(row.text)) {
+                    invoiceStartVy = invoiceStartVy === null ? row.vyTop : Math.min(invoiceStartVy, row.vyTop);
+                }
+            }
+        }
+        if (invoiceStartVy === null && viewH > 550) {
+            for (const row of visLines) {
+                if (row.vyTop >= viewH * 0.32 && /\bInvoice\s*(?:No|Number|Date)\b/i.test(row.text)) {
+                    invoiceStartVy = row.vyTop;
+                    break;
+                }
+            }
+        }
+
+        const canvasW = Math.max(1, Math.round(viewW));
+        const canvasH = Math.max(1, Math.round(viewH));
+        scanCanvas.width = canvasW;
+        scanCanvas.height = canvasH;
+        const ctx = scanCanvas.getContext('2d', { willReadFrequently: true });
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvasW, canvasH);
+        await page.render({ canvasContext: ctx, viewport }).promise;
+
+        const scanMaxY = invoiceStartVy !== null
+            ? Math.max(20, Math.min(canvasH, Math.floor(invoiceStartVy - 2)))
+            : canvasH;
+
+        const imgData = ctx.getImageData(0, 0, canvasW, scanMaxY).data;
+        const rowInk = new Uint32Array(scanMaxY);
+        for (let y = 0; y < scanMaxY; y++) {
+            let count = 0;
+            const rowOffset = y * canvasW * 4;
+            for (let x = 0; x < canvasW; x++) {
+                const idx = rowOffset + x * 4;
+                if (imgData[idx] < 238 || imgData[idx + 1] < 238 || imgData[idx + 2] < 238) {
+                    count++;
+                }
+            }
+            rowInk[y] = count;
+        }
+
+        let visTop = -1;
+        let visBottom = -1;
+        for (let y = 0; y < scanMaxY; y++) {
+            if (rowInk[y] >= 2) {
+                visTop = y;
+                break;
+            }
+        }
+        for (let y = scanMaxY - 1; y >= 0; y--) {
+            if (rowInk[y] >= 2) {
+                visBottom = y;
+                break;
+            }
+        }
+
+        // When a Tax Invoice is present below, jump upwards past any invoice box border
+        // and any detached dashed cut-line to find the true bottom of the shipping label.
+        if (invoiceStartVy !== null && visTop !== -1 && visBottom > visTop + 20) {
+            // If ink reaches right down to scanMaxY (e.g. side borders of the Tax Invoice box),
+            // scan upwards to find the white gap above the Tax Invoice box.
+            if (visBottom >= scanMaxY - 3) {
+                const topSearchLimit = Math.max(visTop + 20, Math.floor(invoiceStartVy - 95));
+                let y = visBottom;
+                let whiteRun = 0;
+                while (y >= topSearchLimit) {
+                    if (rowInk[y] === 0) {
+                        whiteRun++;
+                        if (whiteRun >= 5) {
+                            while (y > topSearchLimit && rowInk[y - 1] === 0) {
+                                y--;
+                            }
+                            if (y - 1 > visTop + 20) {
+                                visBottom = y - 1;
+                            }
+                            break;
+                        }
+                    } else {
+                        whiteRun = 0;
+                    }
+                    y--;
+                }
+            }
+
+            // Strip up to 2 detached thin lines (e.g. dashed cut-line) separated by >= 5px white gaps
+            for (let pass = 0; pass < 2; pass++) {
+                let b = visBottom;
+                let bandHeight = 0;
+                while (b > visTop && rowInk[b] >= 1) {
+                    bandHeight++;
+                    b--;
+                }
+                if (bandHeight > 0 && bandHeight <= 6) {
+                    let gap = 0;
+                    let g = b;
+                    while (g > visTop && rowInk[g] === 0) {
+                        gap++;
+                        g--;
+                    }
+                    if (gap >= 5 && g > visTop + 20) {
+                        visBottom = g;
+                        continue;
+                    }
+                }
+                break;
+            }
+        }
+
+        let visLeft = -1;
+        let visRight = -1;
+        if (visTop !== -1 && visBottom > visTop) {
+            for (let x = 0; x < canvasW; x++) {
+                let count = 0;
+                for (let y = visTop; y <= visBottom; y++) {
+                    const idx = (y * canvasW + x) * 4;
+                    if (imgData[idx] < 238 || imgData[idx + 1] < 238 || imgData[idx + 2] < 238) {
+                        count++;
+                        if (count >= 2) break;
+                    }
+                }
+                if (count >= 2) {
+                    visLeft = x;
+                    break;
+                }
+            }
+            for (let x = canvasW - 1; x >= 0; x--) {
+                let count = 0;
+                for (let y = visTop; y <= visBottom; y++) {
+                    const idx = (y * canvasW + x) * 4;
+                    if (imgData[idx] < 238 || imgData[idx + 1] < 238 || imgData[idx + 2] < 238) {
+                        count++;
+                        if (count >= 2) break;
+                    }
+                }
+                if (count >= 2) {
+                    visRight = x + 1;
+                    break;
+                }
+            }
+        }
+
+        if (visTop === -1 || visBottom <= visTop + 10 || visLeft === -1 || visRight <= visLeft + 10) {
+            visLeft = 0;
+            visTop = 0;
+            visRight = viewW;
+            visBottom = scanMaxY;
+        } else {
+            const pad = 4;
+            visLeft = Math.max(0, visLeft - pad);
+            visTop = Math.max(0, visTop - pad);
+            visRight = Math.min(viewW, visRight + pad);
+            visBottom = Math.min(scanMaxY, visBottom + pad);
+        }
+
+        return {
+            viewW,
+            viewH,
+            pageRotation,
+            visLeft,
+            visTop,
+            visRight,
+            visBottom,
+            hasInvoice: invoiceStartVy !== null,
+            toPdfPoint: (vx, vy) => viewport.convertToPdfPoint(vx, vy)
+        };
+    }
+
+    async function cropMeeshoToThermal(pdfBytes, boxes = [], config = {}) {
+        const {
+            sizeMode = '4x6',
+            orientationMode = 'auto',
+            autoCrop = true,
+            cropPercent = 100
+        } = config;
+
         const srcDoc = await PDFLib.PDFDocument.load(pdfBytes);
         const newDoc = await PDFLib.PDFDocument.create();
         const pages = srcDoc.getPages();
-        
+        const margin = 4;
+
         for (let i = 0; i < pages.length; i++) {
             const srcPage = pages[i];
-            const { width, height } = srcPage.getSize();
-            const keepRatio = cropPercentage / 100;
-            const cropH = height * keepRatio;
-            const cropY = height * (1 - keepRatio);
-            
-            const embeddedPage = await newDoc.embedPage(srcPage, {
-                left: 0,
-                bottom: cropY,
-                right: width,
-                top: height
-            });
-            
-            const newPage = newDoc.addPage([THERMAL_4X6_WIDTH, THERMAL_4X6_HEIGHT]);
-            const margin = 4;
-            const availW = THERMAL_4X6_WIDTH - (margin * 2);
-            const availH = THERMAL_4X6_HEIGHT - (margin * 2);
-            
-            const scale = Math.min(availW / width, availH / cropH);
-            const drawW = width * scale;
-            const drawH = cropH * scale;
-            const drawX = margin + (availW - drawW) / 2;
-            const drawY = THERMAL_4X6_HEIGHT - margin - drawH;
-            
+            const mb = srcPage.getMediaBox();
+            const box = boxes && boxes[i] ? boxes[i] : null;
+            const keepRatio = Math.max(0.1, Math.min(1.0, (cropPercent || 100) / 100));
+
+            let visLeft, visTop, visRight, visBottom, pageRotation;
+            let pdfLeft, pdfBottom, pdfRight, pdfTop;
+
+            if (box) {
+                pageRotation = box.pageRotation || 0;
+                if (autoCrop) {
+                    visLeft = box.visLeft;
+                    visTop = box.visTop;
+                    visRight = box.visRight;
+                    visBottom = visTop + (box.visBottom - visTop) * keepRatio;
+                } else {
+                    visLeft = 0;
+                    visTop = 0;
+                    visRight = box.viewW;
+                    visBottom = box.viewH * keepRatio;
+                }
+                const [p1x, p1y] = box.toPdfPoint(visLeft, visTop);
+                const [p2x, p2y] = box.toPdfPoint(visRight, visBottom);
+                pdfLeft = Math.min(p1x, p2x);
+                pdfRight = Math.max(p1x, p2x);
+                pdfBottom = Math.min(p1y, p2y);
+                pdfTop = Math.max(p1y, p2y);
+            } else {
+                const { width, height } = srcPage.getSize();
+                pageRotation = ((srcPage.getRotation().angle || 0) % 360 + 360) % 360;
+                visLeft = 0;
+                visTop = 0;
+                visRight = width;
+                visBottom = height * keepRatio;
+                pdfLeft = mb.x;
+                pdfRight = mb.x + width;
+                pdfTop = mb.y + height;
+                pdfBottom = mb.y + height * (1 - keepRatio);
+            }
+
+            // Clamp safely inside source page MediaBox
+            const left = Math.max(mb.x, Math.min(mb.x + mb.width - 10, pdfLeft));
+            const right = Math.min(mb.x + mb.width, Math.max(left + 10, pdfRight));
+            const bottom = Math.max(mb.y, Math.min(mb.y + mb.height - 10, pdfBottom));
+            const top = Math.min(mb.y + mb.height, Math.max(bottom + 10, pdfTop));
+
+            const unrotW = Math.max(10, right - left);
+            const unrotH = Math.max(10, top - bottom);
+            const visW = Math.max(10, visRight - visLeft);
+            const visH = Math.max(10, visBottom - visTop);
+
+            let extraCcwDeg = 0;
+            if (orientationMode === 'auto') {
+                if (sizeMode === '4x6' && visW > visH * 1.15) {
+                    extraCcwDeg = 270; // 90 deg clockwise so wide landscape label fills 4x6 roll
+                }
+            } else {
+                extraCcwDeg = ((parseInt(orientationMode, 10) || 0) % 360 + 360) % 360;
+            }
+
+            const totalCcwDeg = ((360 - pageRotation) + extraCcwDeg) % 360;
+            const isSwappedTotal = totalCcwDeg === 90 || totalCcwDeg === 270;
+            const rotW = isSwappedTotal ? unrotH : unrotW;
+            const rotH = isSwappedTotal ? unrotW : unrotH;
+
+            let targetW = THERMAL_4X6_WIDTH;
+            let targetH = THERMAL_4X6_HEIGHT;
+            if (sizeMode === '4x4') {
+                targetW = THERMAL_4X6_WIDTH;
+                targetH = THERMAL_4X6_WIDTH;
+            } else if (sizeMode === 'fit4w') {
+                const availW = THERMAL_4X6_WIDTH - (margin * 2);
+                targetW = THERMAL_4X6_WIDTH;
+                targetH = Math.max(72, Math.round(availW * (rotH / rotW) + (margin * 2)));
+            }
+
+            const availW = Math.max(10, targetW - (margin * 2));
+            const availH = Math.max(10, targetH - (margin * 2));
+            const scale = Math.min(availW / rotW, availH / rotH);
+
+            const drawW = unrotW * scale;
+            const drawH = unrotH * scale;
+            const boxW = rotW * scale;
+            const boxH = rotH * scale;
+            const boxX = margin + (availW - boxW) / 2;
+            const boxY = margin + (availH - boxH) / 2;
+
+            let drawX = boxX;
+            let drawY = boxY;
+            if (totalCcwDeg === 90) {
+                drawX = boxX + boxW;
+                drawY = boxY;
+            } else if (totalCcwDeg === 180) {
+                drawX = boxX + boxW;
+                drawY = boxY + boxH;
+            } else if (totalCcwDeg === 270) {
+                drawX = boxX;
+                drawY = boxY + boxH;
+            }
+
+            const embeddedPage = await newDoc.embedPage(srcPage, { left, bottom, right, top });
+            const newPage = newDoc.addPage([targetW, targetH]);
             newPage.drawPage(embeddedPage, {
                 x: drawX,
                 y: drawY,
                 width: drawW,
-                height: drawH
+                height: drawH,
+                rotate: PDFLib.degrees(totalCcwDeg)
             });
         }
-        
+
         return await newDoc.save();
     }
 
@@ -836,7 +1203,7 @@ const MeeshoPortal = (() => {
             const arrayBuffer = await file.arrayBuffer();
             const rawPdfBytes = new Uint8Array(arrayBuffer);
             
-            showLoading('Parsing Meesho orders & compiling SKU picklist...');
+            showLoading('Detecting label bounds, removing invoices & compiling SKU picklist...');
             const parsed = await parseMeeshoPDF(rawPdfBytes.slice(0));
             skuData = parsed.skuMap;
             
@@ -846,11 +1213,13 @@ const MeeshoPortal = (() => {
             
             const pageDetails = parsed.pageSkusList.map((item, idx) => ({
                 pageIndex: idx,
-                skuKey: (item.skus && item.skus.length > 0) ? item.skus[0].sku : `PAGE_${idx}`
+                skuKey: (item.skus && item.skus.length > 0) ? item.skus[0].sku : `PAGE_${idx}`,
+                box: parsed.pageBoxes[idx]
             }));
             
             pageDetails.sort((a, b) => a.skuKey.localeCompare(b.skuKey));
             const sortedPageIndexes = pageDetails.map(p => p.pageIndex);
+            pageLabelBoxes = pageDetails.map(p => p.box);
             
             const srcDoc = await PDFLib.PDFDocument.load(rawPdfBytes.slice(0));
             const sortedDoc = await PDFLib.PDFDocument.create();
@@ -859,13 +1228,14 @@ const MeeshoPortal = (() => {
                 sortedDoc.addPage(p);
             }
             currentPdfBytes = await sortedDoc.save();
+
+            const cfg = getThermalConfig();
+            const meta = THERMAL_SIZE_LABELS[cfg.sizeMode] || THERMAL_SIZE_LABELS['4x6'];
+            showLoading(`Cropping & fitting Meesho labels onto ${meta.badge} thermal format...`);
+            croppedPdfBytes = await cropMeeshoToThermal(currentPdfBytes.slice(0), pageLabelBoxes, cfg);
             
-            showLoading('Cropping & fitting Meesho labels onto 4x6 thermal format...');
-            const cropVal = parseInt(meeshoCropHeightSlider.value, 10) || 100;
-            croppedPdfBytes = await cropMeeshoTo4x6(currentPdfBytes.slice(0), cropVal);
-            
-            showLoading('Generating Meesho 4x6 previews...');
-            await renderPreviewsToContainer(croppedPdfBytes.slice(0), meeshoPreviewGrid, 'Meesho 4x6 Sticker');
+            showLoading(`Generating Meesho ${meta.badge} previews...`);
+            await renderPreviewsToContainer(croppedPdfBytes.slice(0), meeshoPreviewGrid, 'Meesho Sticker', meta.previewTag);
             
             meeshoCropHeightSlider.disabled = false;
             meeshoDownloadBtn.disabled = false;
@@ -874,7 +1244,9 @@ const MeeshoPortal = (() => {
             meeshoSearchBar.disabled = false;
             
             const totalLabels = parsed.pageSkusList.length;
-            showSuccess(`Processed ${totalLabels} Meesho 4x6 label${totalLabels !== 1 ? 's' : ''} and ${Object.keys(skuData).length} unique SKU types!`);
+            const invoicesRemoved = pageLabelBoxes.filter(b => b && b.hasInvoice).length;
+            const invoiceNote = invoicesRemoved > 0 ? ` (${invoicesRemoved} tax invoice${invoicesRemoved !== 1 ? 's' : ''} auto-removed)` : ' (margins auto-trimmed)';
+            showSuccess(`Processed ${totalLabels} Meesho ${meta.badge} label${totalLabels !== 1 ? 's' : ''}${invoiceNote} and ${Object.keys(skuData).length} unique SKU types!`);
         } catch (err) {
             console.error(err);
             showError('Error: ' + err.message);
@@ -888,12 +1260,17 @@ const MeeshoPortal = (() => {
         
         const skuMap = {};
         const pageSkusList = [];
+        const pageBoxes = [];
+        const scanCanvas = document.createElement('canvas');
         
         for (let i = 1; i <= numPages; i++) {
             const page = await pdf.getPage(i);
             const textContent = await page.getTextContent();
             const lines = getLinesFromItems(textContent.items);
             const fullText = lines.join('\n');
+
+            const box = await detectMeeshoLabelBox(page, textContent, scanCanvas);
+            pageBoxes.push(box);
             
             let orderId = `MEESHO_${i}`;
             const subOrderMatch = fullText.match(/(?:sub[\s_-]*order(?:\s*no|\s*id|\s*#)?|order\s*id|order\s*no)[\s:]*([A-Za-z0-9_-]+)/i);
@@ -932,6 +1309,30 @@ const MeeshoPortal = (() => {
                     pageSkus.push(skuCandidate);
                 }
             }
+
+            // Fallback for Meesho Product Details table format: "SKU  Size  Qty  Color  Order No."
+            let tableQty = null;
+            if (pageSkus.length === 0) {
+                for (let j = 0; j < lines.length; j++) {
+                    if (/\bSKU\b/i.test(lines[j]) && /\bQty\b/i.test(lines[j])) {
+                        for (let k = j + 1; k < Math.min(lines.length, j + 8); k++) {
+                            const rowLine = lines[k].trim();
+                            if (!rowLine || /tax\s*invoice|fold\s*here|total|if\s*undelivered/i.test(rowLine)) break;
+                            const rowMatch = rowLine.match(/^(.+?)\s+(?:Free\s*Size|XXS|XS|S|M|L|XL|XXL|XXXL|\d{1,3}XL|\d{1,2})\s+(\d+)\b/i);
+                            if (rowMatch && rowMatch[1].trim()) {
+                                pageSkus.push(rowMatch[1].trim());
+                                tableQty = parseInt(rowMatch[2], 10) || 1;
+                            } else {
+                                const firstToken = rowLine.split(/\s+/)[0];
+                                if (firstToken && firstToken.length > 1 && !/^(free|size|qty|color|order)$/i.test(firstToken)) {
+                                    pageSkus.push(firstToken);
+                                }
+                            }
+                        }
+                        break;
+                    }
+                }
+            }
             
             if (pageSkus.length === 0) {
                 const prodMatch = fullText.match(/(?:product\s*name|product|item\s*name|item\s*description)[\s:#-]+([^\n\r,;]+)/i);
@@ -944,10 +1345,12 @@ const MeeshoPortal = (() => {
                 pageSkus.push(`Meesho Order Item (Page ${i})`);
             }
             
-            let qty = 1;
-            const qtyMatch = fullText.match(/(?:qty|quantity|units?)[\s:#-]+(\d+)/i);
-            if (qtyMatch) {
-                qty = parseInt(qtyMatch[1], 10) || 1;
+            let qty = tableQty || 1;
+            if (!tableQty) {
+                const qtyMatch = fullText.match(/(?:qty|quantity|units?)[\s:#-]+(\d+)/i);
+                if (qtyMatch) {
+                    qty = parseInt(qtyMatch[1], 10) || 1;
+                }
             }
             
             const uniquePageSkus = [...new Set(pageSkus)];
@@ -971,7 +1374,7 @@ const MeeshoPortal = (() => {
             });
         }
         
-        return { skuMap, pageSkusList };
+        return { skuMap, pageSkusList, pageBoxes };
     }
 
     function renderTable(data, filterQuery = '') {
@@ -1031,18 +1434,21 @@ const MeeshoPortal = (() => {
     }
 
     function showLoading(text) {
+        meeshoStatusBadge.removeAttribute('style');
         meeshoStatusBadge.style.display = 'flex';
         meeshoStatusBadge.className = 'status-badge loading';
         meeshoStatusText.textContent = text;
     }
 
     function showSuccess(text) {
+        meeshoStatusBadge.removeAttribute('style');
         meeshoStatusBadge.style.display = 'flex';
         meeshoStatusBadge.className = 'status-badge success';
         meeshoStatusText.textContent = text;
     }
 
     function showError(text) {
+        meeshoStatusBadge.className = 'status-badge';
         meeshoStatusBadge.style.display = 'flex';
         meeshoStatusBadge.style.background = 'rgba(239, 68, 68, 0.1)';
         meeshoStatusBadge.style.borderColor = 'rgba(239, 68, 68, 0.2)';
@@ -1054,8 +1460,10 @@ const MeeshoPortal = (() => {
         currentPdfBytes = null;
         croppedPdfBytes = null;
         skuData = {};
+        pageLabelBoxes = [];
         
         meeshoFileInput.value = '';
+        meeshoStatusBadge.removeAttribute('style');
         meeshoStatusBadge.style.display = 'none';
         meeshoCropHeightSlider.disabled = true;
         meeshoCropHeightSlider.value = 100;
@@ -2585,3 +2993,42 @@ AmazonPortal.init();
 MeeshoPortal.init();
 FlipkartPortal.init();
 BarcodePortal.init();
+
+// =========================================================================
+// CHROME EXTENSION BRIDGE (Phase 1: Easy Ship Auto Label Crop & Print)
+// =========================================================================
+(() => {
+    const extBadge = document.getElementById('amzExtensionBadge');
+
+    window.addEventListener('message', (event) => {
+        if (event.source !== window || event.origin !== window.location.origin) return;
+        const data = event.data;
+        if (!data || typeof data !== 'object') return;
+
+        if (data.type === 'AMZ_EXTENSION_CONNECTED') {
+            if (extBadge) extBadge.style.display = 'inline-flex';
+            return;
+        }
+
+        if (data.type === 'AMZ_EXTENSION_LOAD_PDF' && data.buffer) {
+            try {
+                window.postMessage({ type: 'AMZ_CROPPER_ACK' }, window.location.origin);
+                const filename = typeof data.filename === 'string' && data.filename.trim()
+                    ? data.filename.trim()
+                    : `Amazon_EasyShip_Labels_${Date.now()}.pdf`;
+                const file = new File([data.buffer], filename, { type: 'application/pdf' });
+                setActiveTab('amazon');
+                AmazonPortal.handleFile(file, {
+                    autoPrint: Boolean(data.autoPrint),
+                    cropPercent: Number(data.cropPercent) || 100,
+                    source: 'extension'
+                });
+            } catch (err) {
+                console.error('Extension PDF load error:', err);
+            }
+        }
+    });
+
+    // Notify cropper-bridge.js that the web app listener is ready
+    window.postMessage({ type: 'AMZ_CROPPER_READY' }, window.location.origin);
+})();

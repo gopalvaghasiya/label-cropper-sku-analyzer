@@ -1,0 +1,65 @@
+{
+  "manifest_version": 3,
+  "name": "Amazon Easy Ship Auto Label Crop & Print",
+  "short_name": "AMZ Label Crop",
+  "version": "1.3.0",
+  "description": "Captures Amazon India Easy Ship shipping label PDFs in 1 click, auto-crops them for 4x6 thermal printers, generates SKU picklists, and opens Print Preview.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Amazon Easy Ship Auto Label Crop & Print",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png"
+    }
+  },
+  "permissions": [
+    "downloads",
+    "storage",
+    "unlimitedStorage",
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://sellercentral.amazon.in/*",
+    "https://*.amazon.in/*",
+    "https://gopalvaghasiya.github.io/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://sellercentral.amazon.in/*"],
+      "js": ["pdf-interceptor.js"],
+      "world": "MAIN",
+      "run_at": "document_start",
+      "all_frames": true
+    },
+    {
+      "matches": ["https://sellercentral.amazon.in/*"],
+      "js": ["seller-content.js"],
+      "world": "ISOLATED",
+      "run_at": "document_idle",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "https://gopalvaghasiya.github.io/label-cropper-sku-analyzer/*",
+        "http://localhost/Amzone_SKUwise_Report_And_Crop/*",
+        "http://127.0.0.1/Amzone_SKUwise_Report_And_Crop/*"
+      ],
+      "js": ["cropper-bridge.js"],
+      "world": "ISOLATED",
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ]
+}

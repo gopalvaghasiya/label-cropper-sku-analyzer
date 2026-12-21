@@ -724,6 +724,11 @@
             box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.15);
         }
 
+        .meesho-theme .form-control:focus {
+            border-color: var(--meesho-color);
+            box-shadow: 0 0 0 3px rgba(219, 39, 119, 0.15);
+        }
+
         .form-control:disabled {
             background: #f1f5f9;
             color: #94a3b8;
@@ -2183,6 +2188,14 @@
         <header>
             <h1>Amazon Label Cropper & SKU Analyzer</h1>
             <p>Upload your Amazon PDF containing shipping labels and tax invoices. Automatically filter out invoice sheets, sort labels by SKU, and generate dispatch reports.</p>
+            <div id="amzExtensionBadge" style="display:none; margin-top:0.85rem; align-items:center; justify-content:center; gap:0.45rem; padding:0.35rem 0.9rem; border-radius:999px; background:rgba(34,197,94,0.14); border:1px solid rgba(34,197,94,0.35); color:#86efac; font-size:0.8rem; font-weight:600; width:fit-content; margin-left:auto; margin-right:auto;">
+                <span>⚡</span> Easy Ship Extension Connected — Auto-Crop &amp; Print Ready
+            </div>
+            <div style="margin-top:0.65rem;">
+                <a href="downloads/amz-easyship-label-extension.zip" download style="display:inline-flex; align-items:center; gap:0.4rem; padding:0.35rem 0.85rem; border-radius:999px; background:rgba(249,115,22,0.14); border:1px solid rgba(249,115,22,0.35); color:#fdba74; font-size:0.78rem; font-weight:600; text-decoration:none;">
+                    <span>🧩</span> Download 1-Click Easy Ship Chrome Extension (.zip)
+                </a>
+            </div>
         </header>
 
         <div class="main-container">
@@ -2297,13 +2310,47 @@
                 </div>
 
                 <div class="controls-panel">
+                    <label class="custom-checkbox-wrap" style="display: flex; align-items: flex-start; gap: 0.6rem; cursor: pointer; user-select: none;">
+                        <input type="checkbox" id="meeshoAutoCropCheck" checked style="width: 17px; height: 17px; margin-top: 2px; accent-color: #db2777; cursor: pointer;">
+                        <div>
+                            <span style="font-size: 0.84rem; font-weight: 700; color: var(--text-main);">Auto-Crop Label &amp; Remove Invoice</span>
+                            <p style="font-size: 0.74rem; color: var(--text-muted); margin-top: 0.15rem; line-height: 1.35;">
+                                Automatically removes bottom Tax Invoice, cut-line, and outer white margins for thermal printing.
+                            </p>
+                        </div>
+                    </label>
+
+                    <div class="control-group">
+                        <div class="control-label">
+                            <span>Thermal Print Size</span>
+                            <span class="value" id="meeshoThermalSizeBadge">4×6 in</span>
+                        </div>
+                        <select id="meeshoThermalSizeSelect" class="form-control">
+                            <option value="4x6" selected>4″ × 6″ (100 × 150 mm) — Standard Thermal</option>
+                            <option value="4x4">4″ × 4″ (100 × 100 mm) — Square Thermal</option>
+                            <option value="fit4w">4″ Wide × Auto Height (Exact Label Aspect)</option>
+                        </select>
+                    </div>
+
+                    <div class="control-group">
+                        <div class="control-label">
+                            <span>Label Orientation</span>
+                        </div>
+                        <select id="meeshoOrientationSelect" class="form-control">
+                            <option value="auto" selected>Auto (Rotate Wide Labels for 4×6)</option>
+                            <option value="0">0° Upright (No Rotation)</option>
+                            <option value="270">90° Rotate Clockwise</option>
+                            <option value="90">90° Rotate Counter-Clockwise</option>
+                        </select>
+                    </div>
+
                     <div class="control-group">
                         <div class="control-label">
                             <span>Label Cutoff Height</span>
                             <span class="value" id="meeshoHeightVal">100%</span>
                         </div>
                         <input type="range" id="meeshoCropHeightSlider" min="30" max="100" value="100" disabled>
-                        <span style="font-size: 0.75rem; color: var(--text-muted);">Crop extra margins for thermal barcode sticker rolls (e.g. 4x6 inch).</span>
+                        <span style="font-size: 0.75rem; color: var(--text-muted);">100% keeps full auto-cropped label. Drag lower to trim extra bottom content (uncheck Auto-Crop for manual % cut).</span>
                     </div>
 
                     <div class="action-buttons">
