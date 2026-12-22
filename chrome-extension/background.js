@@ -5,8 +5,47 @@ const DEFAULT_SETTINGS = {
     cropperUrl: 'https://gopalvaghasiya.github.io/label-cropper-sku-analyzer/#amazon',
     autoSend: true,
     autoPrint: true,
-    cropPercent: 100
+    cropPercent: 100,
+    onlyNewOrders: true
 };
+
+const PRINTED_ORDERS_TTL_MS = 14 * 24 * 60 * 60 * 1000; // Keep printed Order IDs for 14 days
+
+async function pruneAndGetPrintedOrders() {
+    const store = await chrome.storage.local.get('printedOrders');
+    const raw = store.printedOrders || {};
+    const now = Date.now();
+    const cleaned = {};
+    let changed = false;
+    for (const [id, ts] of Object.entries(raw)) {
+        if (typeof ts === 'number' && now - ts < PRINTED_ORDERS_TTL_MS) {
+            cleaned[id] = ts;
+        } else {
+            changed = true;
+        }
+    }
+    if (changed) {
+        await chrome.storage.local.set({ printedOrders: cleaned });
+    }
+    return cleaned;
+}
+
+async function markPendingOrdersAsPrinted() {
+    const store = await chrome.storage.local.get(['pendingOrderIds', 'printedOrders']);
+    const pending = Array.isArray(store.pendingOrderIds) ? store.pendingOrderIds : [];
+    if (pending.length === 0) return 0;
+
+    const existing = await pruneAndGetPrintedOrders();
+    const now = Date.now();
+    for (const id of pending) {
+        if (/^\d{3}-\d{7}-\d{7}$/.test(id)) {
+            existing[id] = now;
+        }
+    }
+    await chrome.storage.local.set({ printedOrders: existing });
+    await chrome.storage.local.remove('pendingOrderIds');
+    return pending.length;
+}
 
 const CHUNK_RAW_BYTES = 768 * 1024; // 768 KB binary (~1 MB base64) per port message
 const EASY_SHIP_ORDERS_URL = 'https://sellercentral.amazon.in/orders-v3/mfn/shipped/easyship/handover-ready?page=1';
@@ -65,7 +104,8 @@ async function getSettings() {
         autoPrint: typeof stored.autoPrint === 'boolean' ? stored.autoPrint : DEFAULT_SETTINGS.autoPrint,
         cropPercent: Number.isFinite(Number(stored.cropPercent))
             ? Math.min(100, Math.max(30, parseInt(stored.cropPercent, 10)))
-            : DEFAULT_SETTINGS.cropPercent
+            : DEFAULT_SETTINGS.cropPercent,
+        onlyNewOrders: typeof stored.onlyNewOrders === 'boolean' ? stored.onlyNewOrders : DEFAULT_SETTINGS.onlyNewOrders
     };
 }
 
@@ -120,6 +160,7 @@ async function storeAndMaybeSendPdf(bytes, filename, source) {
     };
 
     await saveLatestPdf(record);
+    await markPendingOrdersAsPrinted();
     await setBadge('PDF', '#16a34a');
     // Immediately stop any active auto-refresh flow once a label PDF is captured
     await chrome.storage.local.remove('autoFlow');
@@ -319,6 +360,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                     },
                     statusMessage: '1/6: Opening Easy Ship handover-ready?page=1...'
                 };
+                await chrome.storage.local.remove('pendingOrderIds');
                 await chrome.storage.local.set({ autoFlow });
 
                 // Focus an existing handover-ready tab if open, otherwise navigate/open the exact Easy Ship handover-ready URL
@@ -365,10 +407,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             }
 
             if (msg.type === 'GET_STATUS') {
-                const [settings, latest, flowStore] = await Promise.all([
+                const [settings, latest, flowStore, printedOrders] = await Promise.all([
                     getSettings(),
                     getLatestPdf(),
-                    chrome.storage.local.get('autoFlow')
+                    chrome.storage.local.get('autoFlow'),
+                    pruneAndGetPrintedOrders()
                 ]);
                 let activeFlow = flowStore.autoFlow || null;
                 if (activeFlow && activeFlow.active && Date.now() - (activeFlow.startedAt || 0) > 10 * 60 * 1000) {
@@ -379,6 +422,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                     ok: true,
                     settings,
                     autoFlow: activeFlow,
+                    printedCount: Object.keys(printedOrders).length,
                     latestPdf: latest
                         ? {
                               filename: latest.filename,
@@ -396,10 +440,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                     cropperUrl: (msg.settings.cropperUrl || DEFAULT_SETTINGS.cropperUrl).trim(),
                     autoSend: Boolean(msg.settings.autoSend),
                     autoPrint: Boolean(msg.settings.autoPrint),
-                    cropPercent: Math.min(100, Math.max(30, parseInt(msg.settings.cropPercent, 10) || 100))
+                    cropPercent: Math.min(100, Math.max(30, parseInt(msg.settings.cropPercent, 10) || 100)),
+                    onlyNewOrders: typeof msg.settings.onlyNewOrders === 'boolean' ? msg.settings.onlyNewOrders : DEFAULT_SETTINGS.onlyNewOrders
                 };
                 await chrome.storage.sync.set(next);
                 sendResponse({ ok: true, settings: next });
+                return;
+            }
+
+            if (msg.type === 'CLEAR_PRINTED_ORDERS') {
+                await chrome.storage.local.remove(['printedOrders', 'pendingOrderIds']);
+                sendResponse({ ok: true, printedCount: 0 });
                 return;
             }
 

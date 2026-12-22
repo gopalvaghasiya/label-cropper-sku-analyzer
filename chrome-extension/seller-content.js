@@ -529,6 +529,66 @@
         return false;
     }
 
+    const ORDER_ID_REGEX = /\b(\d{3}-\d{7}-\d{7})\b/;
+
+    function getOrderRowsWithCheckboxes() {
+        const rows = querySelectorAllDeep('table tbody tr');
+        const found = [];
+        for (const row of rows) {
+            if (row.closest && row.closest(`#${WIDGET_ID}`)) continue;
+            const text = getElementText(row);
+            const idMatch = text.match(ORDER_ID_REGEX);
+            if (!idMatch) continue;
+            const checkbox = querySelectorAllDeep('input[type="checkbox"], kat-checkbox', row)[0];
+            if (!checkbox) continue;
+            found.push({ row, orderId: idMatch[1], checkbox });
+        }
+        return found;
+    }
+
+    function markRowPrintedBadge(row, orderId, isPrinted) {
+        try {
+            const existing = row.querySelector('.amz-printed-badge');
+            if (!isPrinted) {
+                if (existing) existing.remove();
+                return;
+            }
+            if (existing) return;
+            const badge = document.createElement('span');
+            badge.className = 'amz-printed-badge';
+            badge.textContent = '✅ Printed';
+            badge.title = `Order ${orderId} already printed earlier`;
+            badge.style.cssText = 'display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;background:rgba(22,163,74,0.16);border:1px solid rgba(22,163,74,0.45);color:#15803d;font-size:10px;font-weight:700;vertical-align:middle;';
+            const link = Array.from(row.querySelectorAll('a')).find((a) => ORDER_ID_REGEX.test(a.textContent || ''));
+            if (link && link.parentElement) {
+                link.parentElement.appendChild(badge);
+            }
+        } catch (_) {}
+    }
+
+    async function getOnlyNewOrdersSetting() {
+        try {
+            const res = await chrome.storage.sync.get({ onlyNewOrders: true });
+            return Boolean(res.onlyNewOrders);
+        } catch (_) {
+            return true;
+        }
+    }
+
+    async function getPrintedOrdersMap() {
+        try {
+            const res = await chrome.storage.local.get('printedOrders');
+            return res.printedOrders || {};
+        } catch (_) {
+            return {};
+        }
+    }
+
+    function isCheckboxChecked(cb) {
+        if (!cb) return false;
+        return Boolean(cb.checked || cb.hasAttribute && cb.hasAttribute('checked') && cb.tagName === 'KAT-CHECKBOX' || cb.getAttribute && cb.getAttribute('aria-checked') === 'true');
+    }
+
     function isPageStillLoadingSpinner() {
         const text = (document.body && document.body.innerText) || '';
         return /loading orders/i.test(text);
@@ -592,39 +652,111 @@
                 await ensureMaxResultsPerPage(orderCount, flow);
             }
 
-            // Step 3: Select All checkbox
-            const maxShown = flow.maxPageSize || 15;
-            const countNote = orderCount && orderCount > 100
-                ? `${orderCount} total (first ${Math.min(100, maxShown)} on page 1)`
-                : `${orderCount || '?'} orders`;
-            await updateStep(flow, 'selectAll', 'active', `3/6: Finding Select-All checkbox (${countNote})...`);
-            const selectAll = await waitFor(() => findSelectAllCheckbox(), 12000, 350);
-            if (!selectAll) {
-                await failFlow(flow, 'selectAll', 'Select-All checkbox not found on orders table.');
-                return;
-            }
+            // Step 3: Select ONLY New Orders (if enabled) OR Select All
+            const onlyNewOrders = await getOnlyNewOrdersSetting();
+            let selectedOrderIds = [];
 
-            if (!selectAll.checked && countCheckedOrderRows() === 0) {
-                highlightElement(selectAll, 1200);
-                smartClick(selectAll);
-                await sleep(1000);
+            if (onlyNewOrders) {
+                await updateStep(flow, 'selectAll', 'active', '3/6: Checking Order IDs for new vs already-printed...');
+                const orderRows = await waitFor(() => {
+                    const r = getOrderRowsWithCheckboxes();
+                    return r.length > 0 ? r : null;
+                }, 12000, 350);
 
-                // Retry once if React ignored the first synthetic click
-                if (countCheckedOrderRows() === 0) {
-                    log('Retrying Select-All click...');
-                    const parentLabel = selectAll.closest && selectAll.closest('label');
-                    smartClick(parentLabel || selectAll);
-                    await sleep(1000);
+                if (!orderRows || orderRows.length === 0) {
+                    await failFlow(flow, 'selectAll', 'Could not detect order rows on handover-ready table.');
+                    return;
                 }
+
+                const printedMap = await getPrintedOrdersMap();
+                let skippedCount = 0;
+
+                for (const item of orderRows) {
+                    const alreadyPrinted = Boolean(printedMap[item.orderId]);
+                    markRowPrintedBadge(item.row, item.orderId, alreadyPrinted);
+
+                    if (alreadyPrinted) {
+                        skippedCount += 1;
+                        if (isCheckboxChecked(item.checkbox)) {
+                            smartClick(item.checkbox);
+                            await sleep(120);
+                        }
+                    } else {
+                        selectedOrderIds.push(item.orderId);
+                        if (!isCheckboxChecked(item.checkbox)) {
+                            smartClick(item.checkbox);
+                            await sleep(150);
+                        }
+                    }
+                }
+
+                await sleep(500);
+                // Retry once for any new order checkbox that React ignored
+                for (const item of orderRows) {
+                    if (selectedOrderIds.includes(item.orderId) && !isCheckboxChecked(item.checkbox)) {
+                        const parentLabel = item.checkbox.closest && item.checkbox.closest('label');
+                        smartClick(parentLabel || item.checkbox);
+                        await sleep(150);
+                    }
+                }
+
+                if (selectedOrderIds.length === 0) {
+                    await clearAutoFlow();
+                    renderStepChecklist({ ...flow.steps, filter: 'done', selectAll: 'done' });
+                    setWidgetStatus(`✅ All ${skippedCount} order(s) already printed! No new orders.`, 'ready');
+                    return;
+                }
+
+                flow.steps.selectAll = 'done';
+                flow.orderCount = selectedOrderIds.length;
+                log(`Selected ${selectedOrderIds.length} new order(s), skipped ${skippedCount} printed.`);
+                await updateStep(
+                    flow,
+                    'selectAll',
+                    'done',
+                    `3/6: Selected ${selectedOrderIds.length} new order(s) (skipped ${skippedCount} already printed)`
+                );
+            } else {
+                const maxShown = flow.maxPageSize || 15;
+                const countNote = orderCount && orderCount > 100
+                    ? `${orderCount} total (first ${Math.min(100, maxShown)} on page 1)`
+                    : `${orderCount || '?'} orders`;
+                await updateStep(flow, 'selectAll', 'active', `3/6: Finding Select-All checkbox (${countNote})...`);
+                const selectAll = await waitFor(() => findSelectAllCheckbox(), 12000, 350);
+                if (!selectAll) {
+                    await failFlow(flow, 'selectAll', 'Select-All checkbox not found on orders table.');
+                    return;
+                }
+
+                if (!selectAll.checked && countCheckedOrderRows() === 0) {
+                    highlightElement(selectAll, 1200);
+                    smartClick(selectAll);
+                    await sleep(1000);
+
+                    // Retry once if React ignored the first synthetic click
+                    if (countCheckedOrderRows() === 0) {
+                        log('Retrying Select-All click...');
+                        const parentLabel = selectAll.closest && selectAll.closest('label');
+                        smartClick(parentLabel || selectAll);
+                        await sleep(1000);
+                    }
+                }
+
+                selectedOrderIds = getOrderRowsWithCheckboxes()
+                    .filter((item) => isCheckboxChecked(item.checkbox))
+                    .map((item) => item.orderId);
+
+                const selectedCount = countCheckedOrderRows();
+                if (selectedCount === 0 && !findBulkPrintShippingLabelButton()) {
+                    await failFlow(flow, 'selectAll', 'Clicked Select-All but no orders got selected. Please tick once manually.');
+                    return;
+                }
+                flow.steps.selectAll = 'done';
+                flow.orderCount = selectedCount || orderCount || 0;
             }
 
-            const selectedCount = countCheckedOrderRows();
-            if (selectedCount === 0 && !findBulkPrintShippingLabelButton()) {
-                await failFlow(flow, 'selectAll', 'Clicked Select-All but no orders got selected. Please tick once manually.');
-                return;
-            }
-            flow.steps.selectAll = 'done';
-            flow.orderCount = selectedCount || orderCount || 0;
+            // Save pending Order IDs so background worker ONLY marks them printed after PDF download succeeds!
+            await chrome.storage.local.set({ pendingOrderIds: selectedOrderIds });
 
             // Step 4: Click "Print shipping label(s)"
             await updateStep(flow, 'printBtn', 'active', `4/6: Finding "Print shipping label(s)" (${flow.orderCount} selected)...`);
@@ -986,6 +1118,7 @@
                 : '1/6: Opening handover-ready?page=1...'
         };
 
+        await chrome.storage.local.remove('pendingOrderIds');
         await setAutoFlow(baseFlow);
 
         if (isHandoverReadyPage()) {

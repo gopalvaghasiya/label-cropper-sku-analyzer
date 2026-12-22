@@ -11,7 +11,7 @@ No need to open multiple websites or tools—switch seamlessly between **Amazon 
 ## 🚀 Key Features
 
 ### 📦 Amazon Portal
-* **1-Click Easy Ship Chrome Extension (`v1.3.0`)**: Automatically opens Easy Ship handover-ready orders, selects **Ship today**, switches `results per page` to max (handles 15+ / up to 100 orders), selects all, triggers **Print shipping label(s)**, polls `schedulePickup` every 30 seconds, downloads the PDF, removes Tax Invoices, compiles the SKU report, crops to 4x6, and opens Print Preview.
+* **1-Click Easy Ship Chrome Extension (`v1.4.0`)**: Automatically opens Easy Ship handover-ready orders, selects **Ship today**, switches `results per page` to max (handles 15+ / up to 100 orders), tracks printed Order IDs so **only NEW orders** print on repeat runs (with toggle + 1-click Reset for reprints), triggers **Print shipping label(s)**, polls `schedulePickup` every 30 seconds, downloads the PDF, removes Tax Invoices, compiles the SKU report, crops to 4x6, and opens Print Preview.
   * **Download Extension (`.zip`)**: [amz-easyship-label-extension.zip](https://gopalvaghasiya.github.io/label-cropper-sku-analyzer/downloads/amz-easyship-label-extension.zip) (or use the [`chrome-extension/`](chrome-extension/) folder)
   * **Install on any PC**: Extract the zip → open `chrome://extensions/` → turn **Developer mode ON** → click **Load unpacked** → select the extracted folder → Pin the icon!
 * **Direct Thermal Printing**: Print clean Amazon shipping label stickers directly to your thermal printer with 1 click without downloading files.

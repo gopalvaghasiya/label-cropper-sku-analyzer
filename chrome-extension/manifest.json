@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Amazon Easy Ship Auto Label Crop & Print",
   "short_name": "AMZ Label Crop",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Captures Amazon India Easy Ship shipping label PDFs in 1 click, auto-crops them for 4x6 thermal printers, generates SKU picklists, and opens Print Preview.",
   "icons": {
     "16": "icons/icon16.png",

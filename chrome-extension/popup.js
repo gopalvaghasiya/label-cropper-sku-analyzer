@@ -11,6 +11,9 @@ const openOrdersBtn = document.getElementById('openOrdersBtn');
 const openCropperBtn = document.getElementById('openCropperBtn');
 const clearBtn = document.getElementById('clearBtn');
 
+const onlyNewOrdersToggle = document.getElementById('onlyNewOrdersToggle');
+const printedCountLabel = document.getElementById('printedCountLabel');
+const clearPrintedBtn = document.getElementById('clearPrintedBtn');
 const autoSendToggle = document.getElementById('autoSendToggle');
 const autoPrintToggle = document.getElementById('autoPrintToggle');
 const cropPercentSlider = document.getElementById('cropPercentSlider');
@@ -70,6 +73,7 @@ function renderPdfStatus(latestPdf) {
 }
 
 function renderSettings(settings) {
+    if (onlyNewOrdersToggle) onlyNewOrdersToggle.checked = settings.onlyNewOrders !== false;
     autoSendToggle.checked = Boolean(settings.autoSend);
     autoPrintToggle.checked = Boolean(settings.autoPrint);
     cropPercentSlider.value = settings.cropPercent || 100;
@@ -99,7 +103,8 @@ function saveSettings() {
         cropperUrl,
         autoSend: autoSendToggle.checked,
         autoPrint: autoPrintToggle.checked,
-        cropPercent: parseInt(cropPercentSlider.value, 10) || 100
+        cropPercent: parseInt(cropPercentSlider.value, 10) || 100,
+        onlyNewOrders: onlyNewOrdersToggle ? onlyNewOrdersToggle.checked : true
     };
 
     chrome.runtime.sendMessage({ type: 'SAVE_SETTINGS', settings }, (res) => {
@@ -126,12 +131,19 @@ function renderFlowStatus(autoFlow) {
     }
 }
 
+function renderPrintedCount(count) {
+    if (!printedCountLabel) return;
+    const n = Number(count) || 0;
+    printedCountLabel.textContent = `Printed history: ${n} order${n === 1 ? '' : 's'}`;
+}
+
 function loadStatus() {
     chrome.runtime.sendMessage({ type: 'GET_STATUS' }, (res) => {
         if (!res || !res.ok) return;
         renderSettings(res.settings);
         renderPdfStatus(res.latestPdf);
         renderFlowStatus(res.autoFlow);
+        renderPrintedCount(res.printedCount);
     });
 }
 
@@ -171,6 +183,17 @@ clearBtn.addEventListener('click', () => {
     chrome.runtime.sendMessage({ type: 'CLEAR_CAPTURED' }, () => renderPdfStatus(null));
 });
 
+if (onlyNewOrdersToggle) onlyNewOrdersToggle.addEventListener('change', saveSettings);
+if (clearPrintedBtn) {
+    clearPrintedBtn.addEventListener('click', () => {
+        chrome.runtime.sendMessage({ type: 'CLEAR_PRINTED_ORDERS' }, (res) => {
+            if (res && res.ok) {
+                renderPrintedCount(0);
+                showSavedToast('Printed history cleared ✓');
+            }
+        });
+    });
+}
 autoSendToggle.addEventListener('change', saveSettings);
 autoPrintToggle.addEventListener('change', saveSettings);
 
